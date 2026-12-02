@@ -4,6 +4,8 @@
 
 Репозиторий: <https://github.com/WhyTunesWorkspace/net-anarchy>
 
+[![CI](https://github.com/WhyTunesWorkspace/net-anarchy/actions/workflows/ci.yml/badge.svg)](https://github.com/WhyTunesWorkspace/net-anarchy/actions/workflows/ci.yml)
+
 > Проект не является VPN и не меняет ваш IP. Он работает на уровне локального обхода DPI с помощью `winws`/WinDivert. Используйте только там, где это законно, и соблюдайте правила вашего провайдера и законодательство.
 
 ## Что умеет
