@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"clearway/internal/config"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/config"
 )
 
 type Result struct {

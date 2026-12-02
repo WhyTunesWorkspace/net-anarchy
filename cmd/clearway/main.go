@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"clearway/internal/api"
-	"clearway/internal/config"
-	"clearway/internal/engine"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/api"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/config"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/engine"
 )
 
 var version = "dev"

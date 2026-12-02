@@ -3,7 +3,7 @@ package probe
 import (
 	"testing"
 
-	"clearway/internal/config"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/config"
 )
 
 func TestAllCriticalOK(t *testing.T) {

@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"clearway/internal/config"
-	"clearway/internal/probe"
-	"clearway/internal/strategy"
-	"clearway/internal/winws"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/config"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/probe"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/strategy"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/winws"
 )
 
 type TestResult struct {

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"clearway/internal/config"
-	"clearway/internal/engine"
-	"clearway/internal/web"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/config"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/engine"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/web"
 )
 
 type Server struct {
