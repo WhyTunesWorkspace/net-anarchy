@@ -58,7 +58,7 @@ cd net-anarchy
 Установщик:
 
 ```powershell
-.\scripts\build-installer.ps1 -Version v0.2.4
+.\scripts\build-installer.ps1 -Version v0.2.5
 ```
 
 Нужен [Inno Setup 6](https://jrsoftware.org/isdl.php).
@@ -79,6 +79,14 @@ cd net-anarchy
 
 ```powershell
 .\netanarchy.exe -no-browser
+```
+
+## Обновление
+
+Перед установкой новой версии закройте приложение. Установщик сам останавливает `netanarchy.exe`, `winws.exe` и драйвер WinDivert. Если Windows не даёт заменить `WinDivert64.sys`, нажмите в панели **«Остановить всё + драйвер»** или запустите от администратора:
+
+```powershell
+.\kill-all.cmd
 ```
 
 ## Как это работает
@@ -202,8 +210,8 @@ go build ./...
 go vet ./...
 go test ./...
 
-.\scripts\package-release.ps1 -Version v0.2.4
-.\scripts\build-installer.ps1 -Version v0.2.4
+.\scripts\package-release.ps1 -Version v0.2.5
+.\scripts\build-installer.ps1 -Version v0.2.5
 ```
 
 Релизный workflow по тегу `v*` скачивает актуальный zapret-бандл Flowseal, собирает portable-zip и установщик, публикует оба файла.

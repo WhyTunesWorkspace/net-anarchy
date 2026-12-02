@@ -31,6 +31,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/targets/", s.target)
 	mux.HandleFunc("/api/start", s.start)
 	mux.HandleFunc("/api/stop", s.stop)
+	mux.HandleFunc("/api/killall", s.killall)
 	mux.HandleFunc("/api/test", s.test)
 	mux.HandleFunc("/api/logs", s.logs)
 	mux.HandleFunc("/api/config", s.config)
@@ -153,6 +154,15 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) killall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	s.engine.KillAll()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

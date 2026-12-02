@@ -52,7 +52,7 @@
 | Упаковка с winws | Готово: `package-release.ps1` скачивает Flowseal 1.10.4, кладёт `bin/` и `lists/` |
 | Установщик | Готово: Inno Setup, выбор папки, ярлыки, UAC-лаунчер |
 | GitHub | Репозиторий `WhyTunesWorkspace/net-anarchy` создан, `main` запушен |
-| Релиз | Актуальный: `v0.2.4` (portable zip + setup.exe) |
+| Релиз | Актуальный: `v0.2.5` (portable zip + setup.exe) |
 | Служба Windows | Не реализована (осознанно отложено) |
 
 ## Следующие шаги

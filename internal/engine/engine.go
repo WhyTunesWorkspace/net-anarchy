@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -588,6 +589,18 @@ func (e *Engine) CancelTest() {
 	e.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+}
+
+// KillAll stops managed winws processes, the tunnel, orphan winws processes and
+// the WinDivert kernel driver. It is used before installing an update, because
+// WinDivert64.sys cannot be replaced while the driver is loaded.
+func (e *Engine) KillAll() {
+	e.StopAllTargets()
+	e.StopTunnel()
+	_ = exec.Command("taskkill", "/F", "/IM", "winws.exe", "/T").Run()
+	for _, svc := range []string{"WinDivert", "WinDivert1.4", "WinDivert64"} {
+		_ = exec.Command("sc.exe", "stop", svc).Run()
 	}
 }
 

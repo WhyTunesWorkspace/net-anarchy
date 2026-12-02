@@ -161,6 +161,7 @@
           <label class="switch"><input type="checkbox" id="autoSwitch" onchange="setAutoSwitch(this.checked)"> авто-переключение</label>
           <button onclick="testAll()" id="testAllBtn">Подобрать для всех</button>
           <button class="danger" onclick="stopAll()">Остановить всё</button>
+          <button class="danger" onclick="killAll()">Остановить всё + драйвер</button>
         </div>
       </div>
       <table>
@@ -543,6 +544,15 @@ async function stopAll() {
   try {
     await api("/api/stop", {method:"POST", headers:{"Content-Type":"application/json"}, body: "{}"});
     toast("Все процессы остановлены");
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function killAll() {
+  if (!confirm("Остановить Net Anarchy-процессы и драйвер WinDivert? Это нужно перед обновлением.")) return;
+  try {
+    await api("/api/killall", {method:"POST"});
+    toast("Процессы и драйвер WinDivert остановлены");
     await loadStatus();
   } catch (e) { toast(e.message, true); }
 }

@@ -60,3 +60,24 @@ Filename: "{app}\docs\INSTALL.md"; Description: "Открыть инструкц
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\logs"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  NeedsRestart := False;
+
+  { Stop the running app and its winws children before replacing files. }
+  Exec('taskkill.exe', '/F /IM netanarchy.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM winws.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { WinDivert64.sys is held by the WinDivert kernel driver; stop it so the
+    installer can replace the driver file. }
+  Exec('sc.exe', 'stop WinDivert', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('sc.exe', 'stop WinDivert1.4', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('sc.exe', 'stop WinDivert64', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Exec('cmd.exe', '/c timeout /t 2 /nobreak >nul', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

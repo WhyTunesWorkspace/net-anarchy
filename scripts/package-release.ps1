@@ -25,7 +25,7 @@ try {
     & $go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $package "netanarchy.exe") ./cmd/netanarchy
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 
-    Copy-Item README.md, LICENSE, netanarchy-admin.cmd $package
+    Copy-Item README.md, LICENSE, netanarchy-admin.cmd, kill-all.cmd $package
     Copy-Item -Recurse configs, docs, scripts, third_party $package
     Copy-Item (Join-Path $root "configs\config.installer.json") (Join-Path $package "config.json")
     Set-Content -Path (Join-Path $package "VERSION.txt") -Value $Version -Encoding ASCII
