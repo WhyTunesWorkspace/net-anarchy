@@ -111,7 +111,6 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		*s.cfg = next
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "restart_required": true})
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "GET or PUT required")
