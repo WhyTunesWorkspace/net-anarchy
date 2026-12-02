@@ -26,7 +26,8 @@ jobs:
           Copy-Item LICENSE dist/
           Copy-Item -Recurse configs dist/configs
           Copy-Item -Recurse docs dist/docs
-          Compress-Archive -Path dist/netanarchy.exe, dist/README.md, dist/LICENSE, dist/configs, dist/docs -DestinationPath "dist/netanarchy-$env:GITHUB_REF_NAME-windows-amd64.zip" -Force
+          Copy-Item -Recurse scripts dist/scripts
+          Compress-Archive -Path dist/netanarchy.exe, dist/README.md, dist/LICENSE, dist/configs, dist/docs, dist/scripts -DestinationPath "dist/netanarchy-$env:GITHUB_REF_NAME-windows-amd64.zip" -Force
 
       - name: Publish GitHub Release
         shell: pwsh
