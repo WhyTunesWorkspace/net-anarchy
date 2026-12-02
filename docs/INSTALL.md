@@ -1,35 +1,35 @@
-# Установка Clearway
+# Установка Net Anarchy
 
-## 1. Скачайте Clearway
+## 1. Скачайте Net Anarchy
 
 Вариант А — готовый архив:
 
 1. Откройте раздел **Releases** репозитория.
-2. Скачайте `clearway-vX.Y.Z-windows-amd64.zip`.
-3. Распакуйте в папку без кириллицы и пробелов, например `C:\Clearway`.
+2. Скачайте `netanarchy-vX.Y.Z-windows-amd64.zip`.
+3. Распакуйте в папку без кириллицы и пробелов, например `C:\NetAnarchy`.
 
 Вариант Б — сборка из исходников:
 
 ```powershell
-git clone <repo-url> clearway
-cd clearway
-go build -trimpath -ldflags "-s -w" -o clearway.exe ./cmd/clearway
+git clone <repo-url> netanarchy
+cd netanarchy
+go build -trimpath -ldflags "-s -w" -o netanarchy.exe ./cmd/netanarchy
 ```
 
 Требуется Go 1.22+.
 
 ## 2. Добавьте winws
 
-Clearway не включает сторонние бинарники. Нужен `winws.exe` из zapret.
+Net Anarchy не включает сторонние бинарники. Нужен `winws.exe` из zapret.
 
 1. Скачайте архив [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube/releases/latest) или [bol-van/zapret-win-bundle](https://github.com/bol-van/zapret-win-bundle).
 2. Распакуйте.
-3. Скопируйте содержимое папки `bin` в `C:\Clearway\bin`.
+3. Скопируйте содержимое папки `bin` в `C:\NetAnarchy\bin`.
 
 Проверка:
 
 ```powershell
-Test-Path C:\Clearway\bin\winws.exe
+Test-Path C:\NetAnarchy\bin\winws.exe
 ```
 
 Должно быть `True`. Подробнее — в [WINWS_SETUP.md](WINWS_SETUP.md).
@@ -43,13 +43,13 @@ Test-Path C:\Clearway\bin\winws.exe
 3. Перейдите в папку:
 
 ```powershell
-cd C:\Clearway
+cd C:\NetAnarchy
 ```
 
 4. Запустите:
 
 ```powershell
-.\clearway.exe
+.\netanarchy.exe
 ```
 
 Или используйте скрипт:
@@ -69,7 +69,7 @@ http://127.0.0.1:16789
 Если порт занят, запустите с другим портом:
 
 ```powershell
-.\clearway.exe -listen 127.0.0.1:16790
+.\netanarchy.exe -listen 127.0.0.1:16790
 ```
 
 ## 5. Первый запуск
@@ -82,10 +82,10 @@ http://127.0.0.1:16789
 
 ## 6. Автозапуск (необязательно)
 
-Clearway пока не устанавливается как служба Windows. Простой вариант — ярлык в папке автозагрузки:
+Net Anarchy пока не устанавливается как служба Windows. Простой вариант — ярлык в папке автозагрузки:
 
 1. `Win+R` → `shell:startup`.
-2. Создайте ярлык на `C:\Clearway\clearway.exe`.
+2. Создайте ярлык на `C:\NetAnarchy\netanarchy.exe`.
 3. В свойствах ярлыка включите запуск от администратора (если требуется).
 
 ## Диагностика
@@ -106,12 +106,12 @@ Clearway пока не устанавливается как служба Window
 
 ### Антивирус удаляет WinDivert
 
-Добавьте папку `C:\Clearway` в исключения. WinDivert — легитимный инструмент перехвата трафика, но антивирусы часто помечают его как RiskTool.
+Добавьте папку `C:\NetAnarchy` в исключения. WinDivert — легитимный инструмент перехвата трафика, но антивирусы часто помечают его как RiskTool.
 
 ### Порт 16789 занят
 
 ```powershell
-.\clearway.exe -listen 127.0.0.1:16790
+.\netanarchy.exe -listen 127.0.0.1:16790
 ```
 
 ### Ни одна стратегия не проходит

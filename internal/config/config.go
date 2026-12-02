@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Config is the on-disk configuration for Clearway.
+// Config is the on-disk configuration for Net Anarchy.
 type Config struct {
 	ListenAddr string `json:"listen_addr"`
 

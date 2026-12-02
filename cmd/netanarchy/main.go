@@ -27,7 +27,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Printf("clearway %s\n", version)
+		fmt.Printf("netanarchy %s\n", version)
 		return
 	}
 
@@ -56,7 +56,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Clearway %s listening on http://%s", version, cfg.ListenAddr)
+		log.Printf("Net Anarchy %s listening on http://%s", version, cfg.ListenAddr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http server: %v", err)
 		}

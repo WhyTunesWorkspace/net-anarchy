@@ -67,7 +67,7 @@ func (p *Prober) ProbeTarget(ctx context.Context, t config.Target) Result {
 		r.LatencyMS = time.Since(start).Milliseconds()
 		return r
 	}
-	req.Header.Set("User-Agent", "ClearwayProbe/1.0")
+	req.Header.Set("User-Agent", "NetAnarchyProbe/1.0")
 
 	resp, err := p.client.Do(req)
 	r.LatencyMS = time.Since(start).Milliseconds()

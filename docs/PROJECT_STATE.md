@@ -1,4 +1,4 @@
-# Состояние проекта Clearway
+# Состояние проекта Net Anarchy
 
 Дата: 2026-12-02
 
@@ -15,7 +15,7 @@
 ## Что уже сделано
 
 - Go-проект в `C:\Users\whytu\zapret-auto`.
-- Модуль: `github.com/WhyTunesWorkspace/net-anarchy` (репозиторий `net-anarchy`, продукт Clearway).
+- Модуль: `github.com/WhyTunesWorkspace/net-anarchy` (репозиторий `net-anarchy`, продукт Net Anarchy).
 - Реализованы пакеты:
   - `internal/config` — JSON-конфиг, значения по умолчанию, `winws_path`, `winws_extra_args`, тайминги, цели.
   - `internal/strategy` — модель стратегии и встроенный каталог из 8 шаблонов.
@@ -24,17 +24,17 @@
   - `internal/engine` — автоподбор, health-check, авто-переключение, сохранение выбранной стратегии.
   - `internal/api` — JSON API.
   - `internal/web` — встроенный `index.html` (go:embed).
-  - `cmd/clearway` — точка входа.
+  - `cmd/netanarchy` — точка входа.
 - Добавлены `README.md`, `LICENSE`, `configs/config.example.json`, `docs/ARCHITECTURE.md`.
 - `go build ./...` проходит (проверено 2026-12-02).
 - Git-репозиторий инициализирован, коммитов пока нет.
 
 ## Принятые решения
 
-- **Не писать свой DPI-движок.** Используем проверенный `winws`/zapret, а Clearway — оркестратор.
+- **Не писать свой DPI-движок.** Используем проверенный `winws`/zapret, а Net Anarchy — оркестратор.
 - **Go + встроенный Web UI.** Один бинарник, без внешних зависимостей и CDN.
 - **Не включать сторонние бинарники в репозиторий.** Пользователь сам кладёт `winws.exe` и файлы zapret в `bin/`.
-- **Имя проекта:** Clearway. Репозиторий: `WhyTunesWorkspace/net-anarchy`, локальная папка — `zapret-auto`.
+- **Имя проекта:** Net Anarchy. Репозиторий: `WhyTunesWorkspace/net-anarchy`, локальная папка — `zapret-auto`.
 - **Модуль:** `github.com/WhyTunesWorkspace/net-anarchy`.
 
 ## Текущий статус
@@ -72,7 +72,7 @@
 & 'C:\Program Files\Go\bin\go.exe' vet ./...
 
 # запуск
-.\clearway.exe
+.\netanarchy.exe
 
 # git (git не в PATH текущей сессии)
 & 'C:\Program Files\Git\cmd\git.exe' status

@@ -1,6 +1,6 @@
-# Clearway
+# Net Anarchy
 
-**Clearway** — локальное Windows-приложение, которое автоматически подбирает, проверяет и переключает стратегии обхода DPI для `winws` (zapret). Вместо ручного перебора десятков `.bat`-файлов вы получаете одну панель в браузере, health-check сервисов и авто-переключение при деградации.
+**Net Anarchy** — локальное Windows-приложение, которое автоматически подбирает, проверяет и переключает стратегии обхода DPI для `winws` (zapret). Вместо ручного перебора десятков `.bat`-файлов вы получаете одну панель в браузере, health-check сервисов и авто-переключение при деградации.
 
 Репозиторий: <https://github.com/WhyTunesWorkspace/net-anarchy>
 
@@ -29,15 +29,15 @@
 
 ### 1. Подготовьте `winws`
 
-Clearway **не включает** сторонние бинарники. Скачайте актуальный архив zapret, например:
+Net Anarchy **не включает** сторонние бинарники. Скачайте актуальный архив zapret, например:
 
 - [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube/releases/latest)
 - или [bol-van/zapret-win-bundle](https://github.com/bol-van/zapret-win-bundle)
 
-Распакуйте архив и положите содержимое его папки `bin` рядом с `clearway.exe`:
+Распакуйте архив и положите содержимое его папки `bin` рядом с `netanarchy.exe`:
 
 ```text
-clearway.exe
+netanarchy.exe
 bin\
   winws.exe
   WinDivert.dll
@@ -54,18 +54,18 @@ bin\
 }
 ```
 
-### 2. Соберите или скачайте Clearway
+### 2. Соберите или скачайте Net Anarchy
 
 Скачайте готовый архив из [Releases](../../releases) или соберите сами:
 
 ```powershell
-go build -trimpath -ldflags "-s -w" -o clearway.exe ./cmd/clearway
+go build -trimpath -ldflags "-s -w" -o netanarchy.exe ./cmd/netanarchy
 ```
 
 ### 3. Запустите от администратора
 
 ```powershell
-.\clearway.exe
+.\netanarchy.exe
 ```
 
 Откройте в браузере:
@@ -74,9 +74,9 @@ go build -trimpath -ldflags "-s -w" -o clearway.exe ./cmd/clearway
 http://127.0.0.1:16789
 ```
 
-Нажмите **«Тест всех стратегий»**. Clearway по очереди запустит стратегии, проверит сервисы и оставит рабочую. Дальше можно включить авто-переключение и пользоваться.
+Нажмите **«Тест всех стратегий»**. Net Anarchy по очереди запустит стратегии, проверит сервисы и оставит рабочую. Дальше можно включить авто-переключение и пользоваться.
 
-> `winws` может требовать администратора. Если процесс не запускается, закройте Clearway и запустите терминал «от имени администратора».
+> `winws` может требовать администратора. Если процесс не запускается, закройте Net Anarchy и запустите терминал «от имени администратора».
 
 ## Как работает автоподбор
 
@@ -119,7 +119,7 @@ http://127.0.0.1:16789
 }
 ```
 
-Пути в аргументах лучше указывать относительно рабочей папки, из которой запускается Clearway, либо абсолютными.
+Пути в аргументах лучше указывать относительно рабочей папки, из которой запускается Net Anarchy, либо абсолютными.
 
 ## Веб-интерфейс
 
@@ -157,7 +157,7 @@ POST /api/autoswitch  {"enabled":true}
 ```powershell
 go build ./...
 go vet ./...
-go build -trimpath -ldflags "-s -w -X main.version=v0.1.0" -o dist/clearway.exe ./cmd/clearway
+go build -trimpath -ldflags "-s -w -X main.version=v0.1.0" -o dist/netanarchy.exe ./cmd/netanarchy
 ```
 
 CI собирает проект на каждый push, релизный workflow создаёт GitHub Release по тегу `v*`.
@@ -165,7 +165,7 @@ CI собирает проект на каждый push, релизный workfl
 ## Структура проекта
 
 ```text
-cmd/clearway/          точка входа
+cmd/netanarchy/          точка входа
 internal/api/          HTTP API
 internal/config/       конфиг и значения по умолчанию
 internal/engine/       автоподбор, health-check, авто-переключение

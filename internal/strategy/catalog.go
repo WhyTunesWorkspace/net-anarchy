@@ -1,6 +1,6 @@
 package strategy
 
-// DefaultCatalog is the built-in list of winws strategies that Clearway can try.
+// DefaultCatalog is the built-in list of winws strategies that Net Anarchy can try.
 //
 // The args are intentionally portable templates. Any hostlist/ipset/fake-file
 // arguments should be supplied through config.winws_extra_args so that the same

@@ -1,8 +1,8 @@
 # Binaries and third-party runtime files
 /bin/
 /dist/
-/clearway
-/clearway.exe
+/netanarchy
+/netanarchy.exe
 *.exe
 *.dll
 *.sys
