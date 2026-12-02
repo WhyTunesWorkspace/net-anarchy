@@ -10,8 +10,9 @@
   "check_interval_seconds": 60,
   "fail_threshold": 3,
   "strategy_timeout_seconds": 20,
-  "test_timeout_seconds": 8,
+  "test_timeout_ms": 3500,
   "start_delay_seconds": 3,
+  "test_start_delay_ms": 700,
   "targets": [
     {
       "id": "discord",
@@ -38,6 +39,8 @@
       "mode": "dpi"
     }
   ],
+  "dns_over_https": true,
+  "doh_endpoint": "https://cloudflare-dns.com/dns-query",
   "tunnel": {
     "enabled": false,
     "listen_addr": "127.0.0.1:1080",

@@ -27,14 +27,20 @@ type Config struct {
 	AutoStart  bool `json:"auto_start"`
 	AutoSwitch bool `json:"auto_switch"`
 
-	CheckIntervalS  int `json:"check_interval_seconds"`
-	FailThreshold   int `json:"fail_threshold"`
-	StrategyTimeout int `json:"strategy_timeout_seconds"`
-	TestTimeout     int `json:"test_timeout_seconds"`
-	StartDelayS     int `json:"start_delay_seconds"`
+	CheckIntervalS   int `json:"check_interval_seconds"`
+	FailThreshold    int `json:"fail_threshold"`
+	StrategyTimeout  int `json:"strategy_timeout_seconds"`
+	TestTimeoutMS    int `json:"test_timeout_ms"`
+	TestStartDelayMS int `json:"test_start_delay_ms"`
+	StartDelayS      int `json:"start_delay_seconds"`
 
 	Targets []Target     `json:"targets"`
 	Tunnel  TunnelConfig `json:"tunnel"`
+
+	// DNSOverHTTPS enables DoH resolution for probes, so blocked system DNS
+	// does not produce false failures.
+	DNSOverHTTPS bool   `json:"dns_over_https"`
+	DoHEndpoint  string `json:"doh_endpoint"`
 }
 
 // Target is a service profile: one test URL, a set of domains and a strategy.
@@ -56,22 +62,25 @@ type TunnelConfig struct {
 
 func Default() *Config {
 	return &Config{
-		SchemaVersion:   2,
-		ListenAddr:      "127.0.0.1:16789",
-		BinDir:          "bin",
-		DataDir:         "data",
-		AutoStart:       true,
-		AutoSwitch:      true,
-		CheckIntervalS:  60,
-		FailThreshold:   3,
-		StrategyTimeout: 20,
-		TestTimeout:     8,
-		StartDelayS:     3,
-		Targets:         DefaultTargets(),
+		SchemaVersion:    2,
+		ListenAddr:       "127.0.0.1:16789",
+		BinDir:           "bin",
+		DataDir:          "data",
+		AutoStart:        true,
+		AutoSwitch:       true,
+		CheckIntervalS:   60,
+		FailThreshold:    3,
+		StrategyTimeout:  20,
+		TestTimeoutMS:    3500,
+		TestStartDelayMS: 700,
+		StartDelayS:      3,
+		Targets:          DefaultTargets(),
 		Tunnel: TunnelConfig{
 			Enabled:    false,
 			ListenAddr: "127.0.0.1:1080",
 		},
+		DNSOverHTTPS: true,
+		DoHEndpoint:  "https://cloudflare-dns.com/dns-query",
 	}
 }
 
@@ -146,8 +155,11 @@ func (c *Config) Normalize() {
 	if c.StrategyTimeout <= 0 {
 		c.StrategyTimeout = 20
 	}
-	if c.TestTimeout <= 0 {
-		c.TestTimeout = 8
+	if c.TestTimeoutMS <= 0 {
+		c.TestTimeoutMS = 3500
+	}
+	if c.TestStartDelayMS <= 0 {
+		c.TestStartDelayMS = 700
 	}
 	if c.StartDelayS <= 0 {
 		c.StartDelayS = 3
@@ -157,6 +169,9 @@ func (c *Config) Normalize() {
 	}
 	if c.Tunnel.ListenAddr == "" {
 		c.Tunnel.ListenAddr = "127.0.0.1:1080"
+	}
+	if c.DoHEndpoint == "" {
+		c.DoHEndpoint = "https://cloudflare-dns.com/dns-query"
 	}
 
 	used := map[string]int{}
@@ -266,7 +281,11 @@ func (c *Config) ProbeTimeout() time.Duration {
 }
 
 func (c *Config) TestProbeTimeout() time.Duration {
-	return time.Duration(c.TestTimeout) * time.Second
+	return time.Duration(c.TestTimeoutMS) * time.Millisecond
+}
+
+func (c *Config) TestStartDelay() time.Duration {
+	return time.Duration(c.TestStartDelayMS) * time.Millisecond
 }
 
 func (c *Config) TargetByID(id string) (Target, bool) {

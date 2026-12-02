@@ -28,6 +28,17 @@ func New(cfg *config.Config) *Prober {
 	return NewWithDialerTimeout(cfg, nil, 0)
 }
 
+func NewWithDoH(cfg *config.Config, timeout time.Duration) *Prober {
+	p := NewWithDialerTimeout(cfg, nil, timeout)
+	if cfg.DNSOverHTTPS {
+		resolver := NewResolver(cfg.DoHEndpoint)
+		if transport, ok := p.client.Transport.(*http.Transport); ok {
+			transport.DialContext = resolver.DialContext
+		}
+	}
+	return p
+}
+
 func NewWithDialer(cfg *config.Config, dial DialFunc) *Prober {
 	return NewWithDialerTimeout(cfg, dial, 0)
 }

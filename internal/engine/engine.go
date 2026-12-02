@@ -30,6 +30,7 @@ type TestResult struct {
 
 type TestProgress struct {
 	Active       bool      `json:"active"`
+	Parallel     bool      `json:"parallel"`
 	TargetID     string    `json:"target_id,omitempty"`
 	TargetName   string    `json:"target_name,omitempty"`
 	StrategyID   string    `json:"strategy_id,omitempty"`
@@ -100,8 +101,8 @@ type Engine struct {
 func New(cfg *config.Config) *Engine {
 	e := &Engine{
 		cfg:        cfg,
-		prober:     probe.New(cfg),
-		testProber: probe.NewWithTimeout(cfg, cfg.TestProbeTimeout()),
+		prober:     probe.NewWithDoH(cfg, 0),
+		testProber: probe.NewWithDoH(cfg, cfg.TestProbeTimeout()),
 		catalog:    strategy.DefaultCatalog(),
 		targets:    map[string]*targetState{},
 		selected:   map[string]string{},
@@ -325,7 +326,7 @@ func (e *Engine) autoSelectTarget(ctx context.Context, id string) {
 		return
 	}
 
-	for _, s := range e.catalog {
+	for _, s := range e.testableCatalog() {
 		if ctx.Err() != nil {
 			return
 		}
@@ -363,7 +364,7 @@ func (e *Engine) tryStrategy(ctx context.Context, st *targetState, s strategy.St
 	}()
 
 	select {
-	case <-time.After(e.cfg.StartDelay()):
+	case <-time.After(e.cfg.TestStartDelay()):
 	case <-ctx.Done():
 		tr.Error = ctx.Err().Error()
 		tr.DurationMS = time.Since(start).Milliseconds()
@@ -416,7 +417,11 @@ func (e *Engine) activateTarget(st *targetState, s strategy.Strategy) error {
 		e.setTargetError(st, err)
 		return err
 	}
-	args := append([]string(nil), s.Args...)
+	binDir := filepath.Dir(e.cfg.WinwsPath)
+	args := make([]string, 0, len(s.Args)+3)
+	for _, a := range s.Args {
+		args = append(args, strings.ReplaceAll(a, "{BIN}", binDir))
+	}
 	args = append(args, "--hostlist="+hostlist)
 	args = append(args, e.cfg.WinwsExtraArgs...)
 	if err := st.manager.Start(args); err != nil {
@@ -571,6 +576,21 @@ func (e *Engine) CancelTest() {
 	}
 }
 
+func (e *Engine) setProgress(target config.Target, s strategy.Strategy) {
+	e.mu.Lock()
+	e.progress.TargetID = target.ID
+	e.progress.TargetName = target.Name
+	e.progress.StrategyID = s.ID
+	e.progress.StrategyName = s.Name
+	e.mu.Unlock()
+}
+
+func (e *Engine) bumpProgress() {
+	e.mu.Lock()
+	e.progress.Done++
+	e.mu.Unlock()
+}
+
 func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 	ctx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
@@ -583,30 +603,37 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 	e.testCancel = cancel
 	e.progress = TestProgress{Active: true, Started: time.Now()}
 	total := 0
+	enabled := 0
 	for _, id := range e.order {
 		st := e.targets[id]
 		if st == nil || !st.cfg.Enabled {
 			continue
 		}
+		enabled++
 		if st.cfg.Mode == "tunnel" {
 			total++
 		} else {
-			total += len(e.catalog)
+			total += len(e.testableCatalog())
 		}
 	}
 	e.progress.Total = total
+	e.progress.Parallel = enabled > 1
 	ids := append([]string(nil), e.order...)
 	e.mu.Unlock()
 
 	defer func() {
+		cancel()
 		e.mu.Lock()
 		e.testing = false
+		e.testCancel = nil
 		e.progress.Active = false
 		e.mu.Unlock()
 	}()
 
 	var out []TestResult
-	done := 0
+	var outMu sync.Mutex
+	var wg sync.WaitGroup
+
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			break
@@ -622,65 +649,60 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 			continue
 		}
 
-		e.mu.Lock()
-		st.testing = true
-		st.status.Testing = true
-		e.mu.Unlock()
-
-		if target.Mode == "tunnel" {
+		wg.Add(1)
+		go func(st *targetState, target config.Target) {
+			defer wg.Done()
 			e.mu.Lock()
-			e.progress.TargetID = target.ID
-			e.progress.TargetName = target.Name
-			e.progress.StrategyID = "tunnel"
-			e.progress.StrategyName = "tunnel"
+			st.testing = true
+			st.status.Testing = true
 			e.mu.Unlock()
-			results := e.tunnelTest.ProbeTargets(ctx, []config.Target{target})
-			tr := TestResult{StrategyID: "tunnel", Name: "Tunnel", Results: results, OK: probe.AllOK(results), Score: score(results)}
-			e.appendTest(st, tr)
-			out = append(out, tr)
-			done++
-			e.mu.Lock()
-			e.progress.Done = done
-			e.mu.Unlock()
-		} else {
-			var bestStrategy *strategy.Strategy
-			var bestTest TestResult
-			for _, s := range e.catalog {
-				if ctx.Err() != nil {
-					break
-				}
+			defer func() {
 				e.mu.Lock()
-				e.progress.TargetID = target.ID
-				e.progress.TargetName = target.Name
-				e.progress.StrategyID = s.ID
-				e.progress.StrategyName = s.Name
+				st.testing = false
+				st.status.Testing = false
 				e.mu.Unlock()
-				tr := e.tryStrategy(ctx, st, s)
+			}()
+
+			var local []TestResult
+			if target.Mode == "tunnel" {
+				e.setProgress(target, strategy.Strategy{ID: "tunnel", Name: "tunnel"})
+				results := e.tunnelTest.ProbeTargets(ctx, []config.Target{target})
+				tr := TestResult{StrategyID: "tunnel", Name: "Tunnel", Results: results, OK: probe.AllOK(results), Score: score(results)}
 				e.appendTest(st, tr)
-				out = append(out, tr)
-				done++
-				e.mu.Lock()
-				e.progress.Done = done
-				e.mu.Unlock()
-				if tr.OK && (bestStrategy == nil || tr.Score > bestTest.Score) {
-					cp := s
-					bestStrategy = &cp
-					bestTest = tr
+				local = append(local, tr)
+				e.bumpProgress()
+			} else {
+				var bestStrategy *strategy.Strategy
+				var bestTest TestResult
+				for _, s := range e.testableCatalog() {
+					if ctx.Err() != nil {
+						break
+					}
+					e.setProgress(target, s)
+					tr := e.tryStrategy(ctx, st, s)
+					e.appendTest(st, tr)
+					local = append(local, tr)
+					e.bumpProgress()
+					if tr.OK && (bestStrategy == nil || tr.Score > bestTest.Score) {
+						cp := s
+						bestStrategy = &cp
+						bestTest = tr
+					}
+				}
+				if bestStrategy != nil {
+					if err := e.activateTarget(st, *bestStrategy); err == nil {
+						e.selectStrategy(st, *bestStrategy)
+					}
 				}
 			}
-			if bestStrategy != nil {
-				if err := e.activateTarget(st, *bestStrategy); err == nil {
-					e.selectStrategy(st, *bestStrategy)
-				}
-			}
-		}
 
-		e.mu.Lock()
-		st.testing = false
-		st.status.Testing = false
-		e.mu.Unlock()
+			outMu.Lock()
+			out = append(out, local...)
+			outMu.Unlock()
+		}(st, target)
 	}
 
+	wg.Wait()
 	if ctx.Err() == nil {
 		e.restoreSelected()
 	}
@@ -703,7 +725,7 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 	}
 	e.testing = true
 	e.testCancel = cancel
-	total := len(e.catalog)
+	total := len(e.testableCatalog())
 	if st.cfg.Mode == "tunnel" {
 		total = 1
 	}
@@ -738,7 +760,7 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 	} else {
 		var bestStrategy *strategy.Strategy
 		var bestTest TestResult
-		for i, s := range e.catalog {
+		for i, s := range e.testableCatalog() {
 			if ctx.Err() != nil {
 				break
 			}
@@ -750,6 +772,9 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 			tr := e.tryStrategy(ctx, st, s)
 			e.appendTest(st, tr)
 			out = append(out, tr)
+			e.mu.Lock()
+			e.progress.Done = i + 1
+			e.mu.Unlock()
 			if tr.OK && (bestStrategy == nil || tr.Score > bestTest.Score) {
 				cp := s
 				bestStrategy = &cp
@@ -954,6 +979,23 @@ func (e *Engine) shouldTunnel(host string) bool {
 		}
 	}
 	return false
+}
+
+func (e *Engine) testableCatalog() []strategy.Strategy {
+	out := make([]strategy.Strategy, 0, len(e.catalog))
+	for _, s := range e.catalog {
+		udp := false
+		for _, tag := range s.Tags {
+			if tag == "udp" || tag == "quic" {
+				udp = true
+				break
+			}
+		}
+		if !udp {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (e *Engine) findStrategy(id string) (strategy.Strategy, bool) {

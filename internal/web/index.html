@@ -204,7 +204,7 @@
           <button class="secondary" onclick="stopAll()">Остановить всё</button>
         </div>
       </div>
-      <div class="muted" id="testHint">Нажмите «Тест всех сервисов» или «Подобрать» у конкретного сервиса. Прогресс и результаты обновляются автоматически.</div>
+      <div class="muted" id="testHint">Для каждого сервиса отдельно выбирается лучшая прошедшая стратегия. HTTPS-URL проверяются с поддержкой DNS-over-HTTPS, чтобы блокировка DNS не искажала результат.</div>
       <div class="progress-wrap">
         <div class="progress-head"><span id="testCurrent">—</span><span id="testCounter"></span></div>
         <div class="bar"><div id="testBar"></div></div>
@@ -363,7 +363,7 @@ function renderProgress(p) {
   const pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0;
   const started = p.started ? new Date(p.started).getTime() : 0;
   const elapsed = started ? Math.max(0, Math.round((Date.now() - started) / 1000)) : 0;
-  $("progressText").textContent = "Тест: " + (p.target_name || "—") + " → " + (p.strategy_name || "—") + " · " + elapsed + " с";
+  $("progressText").textContent = (p.parallel ? "Тест (параллельно): " : "Тест: ") + (p.target_name || "—") + " → " + (p.strategy_name || "—") + " · " + elapsed + " с";
   $("progressCount").textContent = done + " / " + total;
   $("progressBar").style.width = pct + "%";
   $("testCurrent").textContent = "Сейчас: " + (p.target_name || "—") + " → " + (p.strategy_name || "—") + " · " + elapsed + " с";
@@ -416,19 +416,64 @@ function renderTests(targets) {
   const rows = [];
   for (const t of targets) {
     for (const tr of (t.last_test || [])) {
-      rows.push({target: t.name, ...tr});
+      rows.push({target: t.name, targetId: t.id, ...tr});
     }
   }
-  rows.sort((a, b) => (b.duration_ms || 0) - (a.duration_ms || 0));
-  $("testResults").innerHTML = rows.slice(0, 80).map(r => `
-    <tr>
-      <td>${esc(r.target)}</td>
-      <td>${esc(r.name)}<div class="muted">${esc(r.strategy_id)}</div></td>
-      <td><span class="pill ${r.ok ? "good" : "bad"}">${r.ok ? "OK" : "FAIL"}</span></td>
-      <td>${r.score ?? "—"}</td>
-      <td>${r.duration_ms ?? "—"} ms</td>
-      <td class="muted">${esc(r.error || (r.results || []).filter(x => !x.ok).map(x => x.name + ": " + (x.error || "fail")).join("; "))}</td>
-    </tr>`).join("") || '<tr><td colspan="6" class="empty">Тест ещё не запускался</td></tr>';
+  if (!rows.length) {
+    $("testResults").innerHTML = '<tr><td colspan="6" class="empty">Тест ещё не запускался</td></tr>';
+    return;
+  }
+
+  const byTarget = new Map();
+  for (const r of rows) {
+    if (!byTarget.has(r.targetId)) byTarget.set(r.targetId, []);
+    byTarget.get(r.targetId).push(r);
+  }
+
+  const html = [];
+  for (const [targetId, list] of byTarget) {
+    const okList = list.filter(r => r.ok).sort((a, b) => (b.score || 0) - (a.score || 0));
+    const best = okList[0];
+    const name = list[0].target;
+    const status = best
+      ? `<span class="pill good">работает</span> <b>${esc(best.name)}</b>`
+      : `<span class="pill bad">нет рабочей</span>`;
+    const summary = best
+      ? `${okList.length} из ${list.length} стратегий прошли`
+      : `0 из ${list.length} стратегий прошли`;
+    html.push(`
+      <tr>
+        <td><b>${esc(name)}</b></td>
+        <td>${status}</td>
+        <td>${best ? best.score : "—"}</td>
+        <td class="muted">${summary}</td>
+        <td class="muted">${best ? esc(best.duration_ms + " ms") : ""}</td>
+        <td><button class="small secondary" onclick="toggleDetails('${esc(targetId)}')">Детали</button></td>
+      </tr>
+      <tr id="details-${esc(targetId)}" class="hidden">
+        <td colspan="6">
+          <table>
+            <thead><tr><th>Стратегия</th><th>Результат</th><th>Оценка</th><th>Время</th><th>Ошибка</th></tr></thead>
+            <tbody>
+              ${list.map(r => `
+                <tr>
+                  <td>${esc(r.name)}<div class="muted">${esc(r.strategy_id)}</div></td>
+                  <td><span class="pill ${r.ok ? "good" : "bad"}">${r.ok ? "OK" : "FAIL"}</span></td>
+                  <td>${r.score ?? "—"}</td>
+                  <td>${r.duration_ms ?? "—"} ms</td>
+                  <td class="muted">${esc(r.error || (r.results || []).filter(x => !x.ok).map(x => x.name + ": " + (x.error || "fail")).join("; "))}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </td>
+      </tr>`);
+  }
+  $("testResults").innerHTML = html.join("");
+}
+
+function toggleDetails(id) {
+  const el = document.getElementById("details-" + id);
+  if (el) el.classList.toggle("hidden");
 }
 
 function renderLogTargets(targets) {
