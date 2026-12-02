@@ -76,6 +76,16 @@ health-check fail × fail_threshold
         └─ ...
 ```
 
+## Упаковка и установка
+
+- `scripts/package-release.ps1` — собирает `netanarchy.exe`, скачивает актуальный Flowseal/zapret zip, извлекает `bin/` и `lists/`, копирует документацию и лицензии, создаёт `dist/package` и portable-zip.
+- `scripts/build-installer.ps1` — запускает упаковку и компилирует Inno Setup-скрипт.
+- `installer/netanarchy.iss` — установщик: выбор папки, ярлыки, UAC-лаунчер `netanarchy-admin.cmd`, лицензии и документация.
+- `third_party/` — тексты лицензий zapret и WinDivert, notices и версия использованного бандла.
+- Релизный workflow скачивает zapret на Windows-раннере, собирает zip и setup.exe, публикует оба актива.
+
+Относительные пути в `config.json` разрешаются относительно папки самого конфига (`config.Resolve`), поэтому установленное приложение не зависит от текущей рабочей директории.
+
 ## Ограничения текущей версии
 
 - Нет установки как службы Windows: приложение работает в пользовательской сессии.

@@ -93,6 +93,25 @@ func (c *Config) Normalize() {
 	}
 }
 
+// Resolve makes relative paths absolute against baseDir (usually the directory
+// containing config.json). This keeps the installed app working regardless of
+// the current working directory.
+func (c *Config) Resolve(baseDir string) {
+	if !filepath.IsAbs(c.BinDir) {
+		c.BinDir = filepath.Join(baseDir, c.BinDir)
+	}
+	if !filepath.IsAbs(c.DataDir) {
+		c.DataDir = filepath.Join(baseDir, c.DataDir)
+	}
+	if !filepath.IsAbs(c.WinwsPath) {
+		if filepath.Dir(c.WinwsPath) == "." {
+			c.WinwsPath = filepath.Join(c.BinDir, c.WinwsPath)
+		} else {
+			c.WinwsPath = filepath.Join(baseDir, c.WinwsPath)
+		}
+	}
+}
+
 func (c *Config) CheckInterval() time.Duration {
 	return time.Duration(c.CheckIntervalS) * time.Second
 }
@@ -114,6 +133,9 @@ func Load(path string) (*Config, error) {
 			if err := c.Save(path); err != nil {
 				return nil, err
 			}
+			if abs, absErr := filepath.Abs(path); absErr == nil {
+				c.Resolve(filepath.Dir(abs))
+			}
 			return c, nil
 		}
 		return nil, err
@@ -123,6 +145,9 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	c.Normalize()
+	if abs, err := filepath.Abs(path); err == nil {
+		c.Resolve(filepath.Dir(abs))
+	}
 	return &c, nil
 }
 

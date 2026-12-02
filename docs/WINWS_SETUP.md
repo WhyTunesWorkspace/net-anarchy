@@ -1,14 +1,18 @@
-# Net Anarchy: подготовка winws
+# Подготовка winws
 
-Net Anarchy не распространяет сторонние бинарники. Нужно положить файлы zapret в `bin/`.
+Официальные установщик и portable-архив Net Anarchy **уже содержат** `winws.exe` и зависимости. Этот документ нужен, если вы:
 
-## Вариант 1: Flowseal/zapret-discord-youtube
+- собираете приложение из исходников без `package-release.ps1`;
+- хотите обновить zapret вручную;
+- используете свой набор стратегий/файлов.
+
+## Ручная установка
 
 1. Откройте <https://github.com/Flowseal/zapret-discord-youtube/releases/latest>.
-2. Скачайте архив релиза.
+2. Скачайте zip-архив релиза.
 3. Распакуйте.
-4. Скопируйте содержимое папки `bin` в `C:\Users\whytu\zapret-auto\bin`.
-5. Убедитесь, что существует `bin\winws.exe`.
+4. Скопируйте содержимое папки `bin` в `<папка Net Anarchy>\bin`.
+5. Скопируйте папку `lists` в `<папка Net Anarchy>\lists` (если используете `--hostlist`/`--ipset`).
 
 Ожидаемая структура:
 
@@ -17,15 +21,27 @@ bin\
   winws.exe
   WinDivert.dll
   WinDivert64.sys
-  lua\
+  cygwin1.dll
+  *.bin
+lists\
+  list-general.txt
+  ipset-all.txt
   ...
 ```
 
-## Вариант 2: bol-van/zapret-win-bundle
+## Автоматическая упаковка
 
-1. Откройте <https://github.com/bol-van/zapret-win-bundle>.
-2. Скачайте `zapret-winws` из релизов.
-3. Скопируйте `winws.exe`, `WinDivert.dll`, `WinDivert64.sys`, `lua\` и fake-файлы в `bin\`.
+Скрипт сам скачивает актуальный Flowseal-бандл, собирает приложение и складывает всё в `dist\package`:
+
+```powershell
+.\scripts\package-release.ps1 -Version dev
+```
+
+Можно закрепить версию zapret:
+
+```powershell
+.\scripts\package-release.ps1 -Version dev -ZapretVersion 1.10.4
+```
 
 ## Если путь другой
 
@@ -37,10 +53,12 @@ bin\
 }
 ```
 
+Относительные пути в `config.json` считаются от папки, где лежит `config.json`.
+
 ## Проверка
 
 ```powershell
 Test-Path .\bin\winws.exe
 ```
 
-Если `False` — файл не на месте. Без него Net Anarchy запустится, но стратегии не будут стартовать.
+Если `False` — файл не на месте. Без него приложение запустится, но стратегии не будут стартовать.

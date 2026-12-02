@@ -17,21 +17,35 @@ jobs:
         with:
           go-version: '1.22'
 
-      - name: Build Windows binary
+      - name: Package portable release
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -trimpath -ldflags "-s -w -X main.version=$env:GITHUB_REF_NAME" -o dist/netanarchy.exe ./cmd/netanarchy
-          Copy-Item README.md dist/
-          Copy-Item LICENSE dist/
-          Copy-Item -Recurse configs dist/configs
-          Copy-Item -Recurse docs dist/docs
-          Copy-Item -Recurse scripts dist/scripts
-          Compress-Archive -Path dist/netanarchy.exe, dist/README.md, dist/LICENSE, dist/configs, dist/docs, dist/scripts -DestinationPath "dist/netanarchy-$env:GITHUB_REF_NAME-windows-amd64.zip" -Force
+          .\scripts\package-release.ps1 -Version $env:GITHUB_REF_NAME
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+          & $iscc "/DMyAppVersion=$ver" "/DMyAppTag=$env:GITHUB_REF_NAME" "installer\netanarchy.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
       - name: Publish GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME "dist/netanarchy-$env:GITHUB_REF_NAME-windows-amd64.zip" --title "Net Anarchy $env:GITHUB_REF_NAME" --generate-notes
+          $assets = @(
+            "dist/netanarchy-$env:GITHUB_REF_NAME-windows-amd64.zip",
+            "dist/netanarchy-$env:GITHUB_REF_NAME-setup.exe"
+          )
+          gh release create $env:GITHUB_REF_NAME @assets --title "Net Anarchy $env:GITHUB_REF_NAME" --generate-notes

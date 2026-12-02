@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestNormalizeDefaults(t *testing.T) {
 	c := &Config{}
@@ -34,5 +37,18 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 	if got.ListenAddr != c.ListenAddr {
 		t.Fatalf("got %q, want %q", got.ListenAddr, c.ListenAddr)
+	}
+}
+
+func TestResolveRelativePaths(t *testing.T) {
+	base := t.TempDir()
+	c := Default()
+	c.Normalize()
+	c.Resolve(base)
+	if !filepath.IsAbs(c.BinDir) || !filepath.IsAbs(c.WinwsPath) || !filepath.IsAbs(c.DataDir) {
+		t.Fatalf("paths must be absolute: %+v", c)
+	}
+	if c.WinwsPath != filepath.Join(base, "bin", "winws.exe") {
+		t.Fatalf("unexpected winws path: %q", c.WinwsPath)
 	}
 }

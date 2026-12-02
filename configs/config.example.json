@@ -3,7 +3,7 @@
   "bin_dir": "bin",
   "winws_path": "bin/winws.exe",
   "winws_extra_args": [
-    "--hostlist=lists/list-general-user.txt",
+    "--hostlist=lists/list-general.txt",
     "--ipset=lists/ipset-all.txt"
   ],
   "data_dir": "data",

@@ -1,0 +1,24 @@
+{
+  "listen_addr": "127.0.0.1:16789",
+  "bin_dir": "bin",
+  "winws_path": "bin/winws.exe",
+  "winws_extra_args": [
+    "--hostlist=lists/list-general.txt",
+    "--ipset=lists/ipset-all.txt"
+  ],
+  "data_dir": "data",
+  "auto_start": true,
+  "auto_switch": true,
+  "check_interval_seconds": 60,
+  "fail_threshold": 3,
+  "strategy_timeout_seconds": 20,
+  "start_delay_seconds": 3,
+  "targets": [
+    { "name": "YouTube", "url": "https://www.youtube.com/generate_204", "kind": "http", "enabled": true, "critical": true },
+    { "name": "Discord", "url": "https://discord.com/api/v10/gateway", "kind": "http", "enabled": true, "critical": true },
+    { "name": "Telegram", "url": "https://api.telegram.org", "kind": "http", "enabled": true, "critical": true },
+    { "name": "Spotify", "url": "https://api.spotify.com/", "kind": "http", "enabled": true, "critical": false },
+    { "name": "SoundCloud", "url": "https://soundcloud.com/", "kind": "http", "enabled": true, "critical": false },
+    { "name": "Cloudflare", "url": "https://1.1.1.1/cdn-cgi/trace", "kind": "http", "enabled": true, "critical": false }
+  ]
+}

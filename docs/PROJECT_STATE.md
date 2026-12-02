@@ -25,15 +25,16 @@
   - `internal/api` — JSON API.
   - `internal/web` — встроенный `index.html` (go:embed).
   - `cmd/netanarchy` — точка входа.
-- Добавлены `README.md`, `LICENSE`, `configs/config.example.json`, `docs/ARCHITECTURE.md`.
-- `go build ./...` проходит (проверено 2026-12-02).
-- Git-репозиторий инициализирован, коммитов пока нет.
+- Добавлены `README.md`, `LICENSE`, `configs/config.example.json`, `configs/config.installer.json`, `docs/*`.
+- Добавлены упаковка и установщик: `scripts/package-release.ps1`, `scripts/build-installer.ps1`, `installer/netanarchy.iss`, `third_party/*`.
+- `go build ./...`, `go test ./...`, `go vet ./...` проходят (2026-12-02).
+- Репозиторий опубликован, CI зелёный.
 
 ## Принятые решения
 
 - **Не писать свой DPI-движок.** Используем проверенный `winws`/zapret, а Net Anarchy — оркестратор.
 - **Go + встроенный Web UI.** Один бинарник, без внешних зависимостей и CDN.
-- **Не включать сторонние бинарники в репозиторий.** Пользователь сам кладёт `winws.exe` и файлы zapret в `bin/`.
+- **Бинарники не хранятся в git, но входят в релизы.** `package-release.ps1` скачивает официальный Flowseal-бандл и кладёт `bin/` + `lists/` в portable-zip и установщик.
 - **Имя проекта:** Net Anarchy. Репозиторий: `WhyTunesWorkspace/net-anarchy`, локальная папка — `zapret-auto`.
 - **Модуль:** `github.com/WhyTunesWorkspace/net-anarchy`.
 
@@ -41,23 +42,25 @@
 
 | Область | Статус |
 |---------|--------|
-| Сборка Go | OK (`go build ./...`) |
-| Веб-интерфейс | Готов, но не проверен в браузере с реальным winws |
-| Управление winws | Реализовано, требует проверки на реальном `winws.exe` |
+| Сборка Go | OK (`go build ./...`, `go test ./...`, `go vet ./...`) |
+| Веб-интерфейс | Готов, требует проверки с реальным winws под администратором |
+| Управление winws | Реализовано, проверено на ошибке elevation |
 | Автоподбор | Реализован, требует проверки на реальных блокировках |
+| Упаковка с winws | Готово: `package-release.ps1` скачивает Flowseal 1.10.4, кладёт `bin/` и `lists/` |
+| Установщик | Готово: Inno Setup, выбор папки, ярлыки, UAC-лаунчер |
 | GitHub | Репозиторий `WhyTunesWorkspace/net-anarchy` создан, `main` запушен |
-| Релиз | `v0.1.0` и `v0.1.1`; актуальный asset `netanarchy-v0.1.1-windows-amd64.zip` |
+| Релиз | Актуальный: `v0.1.2` (portable zip + setup.exe) |
 | Служба Windows | Не реализована (осознанно отложено) |
 
 ## Следующие шаги
 
-1. Проверить приложение с реальным `winws.exe` из Flowseal/zapret:
-   - запуск от администратора;
+1. Проверить приложение с реальным `winws.exe` под администратором:
+   - установка через setup.exe в выбранную папку;
+   - запуск через `netanarchy-admin.cmd`;
    - тест всех стратегий;
    - сохранение `data/selected.json`;
    - авто-переключение.
-2. Расширить каталог стратегий и добавить `--hostlist`/`--ipset` в пример конфига.
-3. Опционально: режим службы Windows, горячая перезагрузка конфига, экспорт логов.
+2. Опционально: режим службы Windows, горячая перезагрузка конфига, экспорт логов.
 
 ## Полезные команды
 

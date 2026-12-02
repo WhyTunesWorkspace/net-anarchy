@@ -22,53 +22,64 @@
 
 - Windows 10/11 (x64).
 - Права администратора для запуска `winws`/WinDivert.
-- `winws.exe` и файлы zapret (WinDivert, lua, fake-файлы) в папке `bin/`.
-- Для сборки из исходников — Go 1.22+.
+- Официальный установщик и portable-архив **уже включают** `winws.exe`, WinDivert, `cygwin1.dll`, fake-файлы и списки `lists/`.
+- Для сборки из исходников — Go 1.22+ и доступ к GitHub (скрипт упаковки скачивает zapret).
 
-## Быстрый старт
+## Установка
 
 Подробная пошаговая инструкция: [docs/INSTALL.md](docs/INSTALL.md).
 
-### 1. Подготовьте `winws`
+### Вариант 1: установщик (рекомендуется)
 
-Net Anarchy **не включает** сторонние бинарники. Скачайте актуальный архив zapret, например:
+1. Откройте [Releases](https://github.com/WhyTunesWorkspace/net-anarchy/releases/latest).
+2. Скачайте `netanarchy-vX.Y.Z-setup.exe`.
+3. Запустите установщик и выберите папку установки.
+4. Установщик кладёт рядом приложение, `winws`, WinDivert, списки, конфиг и документацию.
+5. Запустите **Net Anarchy** из меню «Пуск» или с рабочего стола.
 
-- [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube/releases/latest)
-- или [bol-van/zapret-win-bundle](https://github.com/bol-van/zapret-win-bundle)
+Установщик создаёт ярлык на `netanarchy-admin.cmd` — он сам запрашивает UAC и запускает приложение с нужными правами.
 
-Распакуйте архив и положите содержимое его папки `bin` рядом с `netanarchy.exe`:
+### Вариант 2: portable-архив
+
+1. Скачайте `netanarchy-vX.Y.Z-windows-amd64.zip`.
+2. Распакуйте в папку без кириллицы и пробелов, например `C:\NetAnarchy`.
+3. Запустите `netanarchy-admin.cmd` (запросит права администратора).
+
+Структура архива:
 
 ```text
 netanarchy.exe
+netanarchy-admin.cmd
+config.json
 bin\
   winws.exe
   WinDivert.dll
   WinDivert64.sys
-  lua\
+  cygwin1.dll
   ...
+lists\
+docs\
+third_party\
 ```
 
-Если структура отличается, укажите путь в `config.json`:
-
-```json
-{
-  "winws_path": "C:\\zapret\\bin\\winws.exe"
-}
-```
-
-### 2. Соберите или скачайте Net Anarchy
-
-Скачайте готовый архив из [Releases](../../releases) или соберите сами:
+### Вариант 3: сборка из исходников
 
 ```powershell
-go build -trimpath -ldflags "-s -w" -o netanarchy.exe ./cmd/netanarchy
+git clone https://github.com/WhyTunesWorkspace/net-anarchy.git
+cd net-anarchy
+.\scripts\package-release.ps1 -Version dev
+.\dist\package\netanarchy-admin.cmd
 ```
 
-### 3. Запустите от администратора
+`package-release.ps1` скачивает актуальный zapret-бандл Flowseal, собирает `netanarchy.exe` и складывает всё в `dist\package`. Для сборки установщика:
 
 ```powershell
-.\netanarchy.exe
+.\scripts\build-installer.ps1 -Version v0.1.2
 ```
+
+Нужен [Inno Setup 6](https://jrsoftware.org/isdl.php).
+
+### После запуска
 
 Откройте в браузере:
 
@@ -78,7 +89,7 @@ http://127.0.0.1:16789
 
 Нажмите **«Тест всех стратегий»**. Net Anarchy по очереди запустит стратегии, проверит сервисы и оставит рабочую. Дальше можно включить авто-переключение и пользоваться.
 
-> `winws` может требовать администратора. Если процесс не запускается, закройте Net Anarchy и запустите терминал «от имени администратора».
+> `winws` требует администратора. Если процесс не запускается, используйте `netanarchy-admin.cmd` или запустите терминал «от имени администратора».
 
 ## Как работает автоподбор
 
@@ -115,7 +126,7 @@ http://127.0.0.1:16789
 ```json
 {
   "winws_extra_args": [
-    "--hostlist=lists/list-general-user.txt",
+    "--hostlist=lists/list-general.txt",
     "--ipset=lists/ipset-all.txt"
   ]
 }
@@ -152,22 +163,34 @@ POST /api/autoswitch  {"enabled":true}
 - **YouTube** может требовать Secure DNS (DoH) в браузере или Windows 11; без этого возможны ошибки «нет интернета».
 - `winws`/WinDivert часто вызывают ложные срабатывания антивирусов. Добавьте папку в исключения, если доверяете источнику бинарников.
 - Стратегии со временем перестают работать: DPI меняется. Каталог можно расширять в `internal/strategy/catalog.go`.
-- Приложение не устанавливает службу Windows и не обходит UAC. Запускайте его от администратора.
+- Приложение не устанавливается как служба Windows. UAC запрашивается через `netanarchy-admin.cmd` или ярлык установщика.
 
 ## Сборка и релизы
 
 ```powershell
 go build ./...
 go vet ./...
-go build -trimpath -ldflags "-s -w -X main.version=v0.1.0" -o dist/netanarchy.exe ./cmd/netanarchy
+go test ./...
+
+# portable-архив с winws, WinDivert, списками и документацией
+.\scripts\package-release.ps1 -Version v0.1.2
+
+# установщик (нужен Inno Setup 6)
+.\scripts\build-installer.ps1 -Version v0.1.2
 ```
 
-CI собирает проект на каждый push, релизный workflow создаёт GitHub Release по тегу `v*`.
+CI собирает проект на каждый push. Релизный workflow по тегу `v*`:
+
+1. скачивает актуальный zapret-бандл Flowseal;
+2. собирает `netanarchy.exe`;
+3. пакует portable-zip;
+4. собирает установщик Inno Setup;
+5. публикует оба файла в GitHub Release.
 
 ## Структура проекта
 
 ```text
-cmd/netanarchy/          точка входа
+cmd/netanarchy/        точка входа
 internal/api/          HTTP API
 internal/config/       конфиг и значения по умолчанию
 internal/engine/       автоподбор, health-check, авто-переключение
@@ -175,10 +198,22 @@ internal/probe/        HTTP-проверки сервисов
 internal/strategy/     модель и встроенный каталог стратегий
 internal/web/          встроенный веб-интерфейс
 internal/winws/        управление процессом winws и логи
-configs/               пример конфига
-docs/                  архитектура, состояние проекта, заметки сессии
-scripts/               вспомогательные PowerShell-скрипты
+installer/             Inno Setup-скрипт установщика
+configs/               примеры конфига
+docs/                  архитектура, установка, состояние проекта, заметки сессии
+scripts/               сборка, упаковка, установщик
+third_party/           лицензии zapret и WinDivert, third-party notices
 ```
+
+## Сторонние компоненты
+
+Официальные релизы включают:
+
+- `winws.exe` и файлы zapret из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) (MIT);
+- WinDivert (`WinDivert.dll`, `WinDivert64.sys`) — dual license LGPLv3/GPLv2;
+- списки `lists/` из того же бандла.
+
+Точная версия zapret записывается в `third_party/zapret-VERSION.txt`. Лицензии лежат в `third_party/`. Исходный репозиторий не хранит бинарники — они добавляются на этапе упаковки.
 
 ## Лицензия
 

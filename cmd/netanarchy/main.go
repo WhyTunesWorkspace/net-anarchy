@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -31,7 +32,14 @@ func main() {
 		return
 	}
 
-	cfg, err := config.Load(*configPath)
+	cfgPath := *configPath
+	if !filepath.IsAbs(cfgPath) {
+		if abs, err := filepath.Abs(cfgPath); err == nil {
+			cfgPath = abs
+		}
+	}
+
+	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		log.Fatalf("load config: %v", err)
 	}
@@ -51,7 +59,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           api.New(eng, cfg, *configPath).Handler(),
+		Handler:           api.New(eng, cfg, cfgPath).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

@@ -1,98 +1,116 @@
 # Установка Net Anarchy
 
-## 1. Скачайте Net Anarchy
+## Вариант 1: установщик (рекомендуется)
 
-Вариант А — готовый архив:
+1. Откройте [Releases](https://github.com/WhyTunesWorkspace/net-anarchy/releases/latest).
+2. Скачайте `netanarchy-vX.Y.Z-setup.exe`.
+3. Запустите установщик.
+4. Выберите папку установки (по умолчанию `C:\Program Files\Net Anarchy`).
+5. При желании отметьте «Создать ярлык на рабочем столе».
+6. Завершите установку и запустите **Net Anarchy**.
 
-1. Откройте раздел **Releases** репозитория.
-2. Скачайте `netanarchy-vX.Y.Z-windows-amd64.zip`.
-3. Распакуйте в папку без кириллицы и пробелов, например `C:\NetAnarchy`.
+Установщик уже содержит:
 
-Вариант Б — сборка из исходников:
+- `netanarchy.exe`;
+- `winws.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll` и fake/TLS/QUIC-файлы;
+- списки `lists/`;
+- `config.json` с рабочими путями;
+- документацию и лицензии.
+
+Ярлык запускает `netanarchy-admin.cmd`, который запрашивает UAC и стартует приложение с правами администратора.
+
+## Вариант 2: portable-архив
+
+1. Скачайте `netanarchy-vX.Y.Z-windows-amd64.zip`.
+2. Распакуйте в папку без кириллицы и пробелов, например `C:\NetAnarchy`.
+3. Запустите `netanarchy-admin.cmd` — он запросит права администратора.
+
+Структура:
+
+```text
+netanarchy.exe
+netanarchy-admin.cmd
+config.json
+bin\
+  winws.exe
+  WinDivert.dll
+  WinDivert64.sys
+  cygwin1.dll
+  ...
+lists\
+docs\
+third_party\
+```
+
+## Вариант 3: сборка из исходников
+
+Требуется Go 1.22+ и доступ к GitHub.
 
 ```powershell
-git clone <repo-url> netanarchy
-cd netanarchy
+git clone https://github.com/WhyTunesWorkspace/net-anarchy.git
+cd net-anarchy
+
+# Скачать zapret, собрать приложение и упаковать всё в dist\package
+.\scripts\package-release.ps1 -Version dev
+
+# Запустить
+.\dist\package\netanarchy-admin.cmd
+```
+
+Если нужен только бинарник без бандла:
+
+```powershell
 go build -trimpath -ldflags "-s -w" -o netanarchy.exe ./cmd/netanarchy
 ```
 
-Требуется Go 1.22+.
+В этом случае `winws` и зависимости нужно добавить вручную — см. [WINWS_SETUP.md](WINWS_SETUP.md).
 
-## 2. Добавьте winws
+### Сборка установщика
 
-Net Anarchy не включает сторонние бинарники. Нужен `winws.exe` из zapret.
-
-1. Скачайте архив [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube/releases/latest) или [bol-van/zapret-win-bundle](https://github.com/bol-van/zapret-win-bundle).
-2. Распакуйте.
-3. Скопируйте содержимое папки `bin` в `C:\NetAnarchy\bin`.
-
-Проверка:
+1. Установите [Inno Setup 6](https://jrsoftware.org/isdl.php).
+2. Выполните:
 
 ```powershell
-Test-Path C:\NetAnarchy\bin\winws.exe
+.\scripts\build-installer.ps1 -Version v0.1.2
 ```
 
-Должно быть `True`. Подробнее — в [WINWS_SETUP.md](WINWS_SETUP.md).
+Готовый файл появится в `dist\netanarchy-v0.1.2-setup.exe`.
 
-## 3. Запустите от администратора
+## Запуск и панель
 
-`winws` использует WinDivert и обычно требует прав администратора.
-
-1. Нажмите `Win`, введите `PowerShell`.
-2. ПКМ → **Запуск от имени администратора**.
-3. Перейдите в папку:
-
-```powershell
-cd C:\NetAnarchy
-```
-
-4. Запустите:
-
-```powershell
-.\netanarchy.exe
-```
-
-Или используйте скрипт:
-
-```powershell
-.\scripts\run.ps1
-```
-
-## 4. Откройте панель
-
-В браузере:
+После запуска откройте:
 
 ```text
 http://127.0.0.1:16789
 ```
 
-Если порт занят, запустите с другим портом:
+Если порт занят:
 
 ```powershell
 .\netanarchy.exe -listen 127.0.0.1:16790
 ```
 
-## 5. Первый запуск
+## Первый запуск
 
 1. Убедитесь, что в карточке «Процесс winws» отображается статус.
 2. Нажмите **«Тест всех стратегий»**.
 3. Дождитесь окончания теста (может занять несколько минут).
-4. Стратегия, прошедшая критические проверки, будет выбрана и сохранена.
+4. Стратегия, прошедшая критические проверки, будет выбрана и сохранена в `data\selected.json`.
 5. Включите **авто-переключение**, если хотите автоматическое восстановление.
 
-## 6. Автозапуск (необязательно)
+## Автозапуск (необязательно)
 
 Net Anarchy пока не устанавливается как служба Windows. Простой вариант — ярлык в папке автозагрузки:
 
 1. `Win+R` → `shell:startup`.
-2. Создайте ярлык на `C:\NetAnarchy\netanarchy.exe`.
-3. В свойствах ярлыка включите запуск от администратора (если требуется).
+2. Создайте ярлык на `netanarchy-admin.cmd` в папке установки.
+3. При входе в Windows появится запрос UAC.
 
 ## Диагностика
 
 ### `winws executable not found`
 
-Проверьте `bin\winws.exe` или укажите полный путь в `config.json`:
+Проверьте `bin\winws.exe`. Если приложение собрано без бандла, укажите полный путь в `config.json`:
 
 ```json
 {
@@ -102,11 +120,11 @@ Net Anarchy пока не устанавливается как служба Win
 
 ### `Access is denied` / процесс сразу завершается
 
-Запустите терминал от администратора. Проверьте, что WinDivert не заблокирован антивирусом.
+Запустите `netanarchy-admin.cmd` или терминал от администратора. Проверьте, что WinDivert не заблокирован антивирусом.
 
 ### Антивирус удаляет WinDivert
 
-Добавьте папку `C:\NetAnarchy` в исключения. WinDivert — легитимный инструмент перехвата трафика, но антивирусы часто помечают его как RiskTool.
+Добавьте папку установки в исключения. WinDivert — легитимный инструмент перехвата трафика, но антивирусы часто помечают его как RiskTool.
 
 ### Порт 16789 занят
 
@@ -117,7 +135,7 @@ Net Anarchy пока не устанавливается как служба Win
 ### Ни одна стратегия не проходит
 
 - Проверьте, что `winws.exe` запускается вручную с теми же аргументами.
-- Добавьте `--hostlist`/`--ipset` в `winws_extra_args`.
+- Добавьте `--hostlist`/`--ipset` в `winws_extra_args` (в установщике уже прописаны `lists/list-general.txt` и `lists/ipset-all.txt`).
 - Убедитесь, что цели доступны без обхода (иногда проблема не в DPI, а в самом сервисе).
 - Для YouTube включите Secure DNS (DoH) в браузере или Windows 11.
 - Для Telegram Web может понадобиться обновление `hosts`; desktop-версия надёжнее.
@@ -126,3 +144,7 @@ Net Anarchy пока не устанавливается как служба Win
 ### Где логи
 
 В веб-панели, блок «Логи winws». Также процесс пишет в stdout/stderr, если запускать из терминала.
+
+## Лицензии
+
+Официальные сборки включают сторонние компоненты. Их лицензии и версия zapret лежат в `third_party/`.
