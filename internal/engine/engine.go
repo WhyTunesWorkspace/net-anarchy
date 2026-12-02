@@ -64,6 +64,9 @@ type Status struct {
 	Targets       []TargetStatus `json:"targets"`
 	StrategyCount int            `json:"strategy_count"`
 	WinwsPath     string         `json:"winws_path"`
+	WinwsExists   bool           `json:"winws_exists"`
+	ExePath       string         `json:"exe_path"`
+	ConfigPath    string         `json:"config_path,omitempty"`
 	TestProgress  TestProgress   `json:"test_progress"`
 }
 
@@ -79,13 +82,16 @@ type Engine struct {
 	mu           sync.RWMutex
 	cfg          *config.Config
 	prober       *probe.Prober
+	testProber   *probe.Prober
 	tunnelProber *probe.Prober
+	tunnelTest   *probe.Prober
 	catalog      []strategy.Strategy
 	targets      map[string]*targetState
 	order        []string
 	tunnel       *tunnel.Server
 	selected     map[string]string
 	cancel       context.CancelFunc
+	testCancel   context.CancelFunc
 	running      bool
 	testing      bool
 	progress     TestProgress
@@ -93,11 +99,12 @@ type Engine struct {
 
 func New(cfg *config.Config) *Engine {
 	e := &Engine{
-		cfg:      cfg,
-		prober:   probe.New(cfg),
-		catalog:  strategy.DefaultCatalog(),
-		targets:  map[string]*targetState{},
-		selected: map[string]string{},
+		cfg:        cfg,
+		prober:     probe.New(cfg),
+		testProber: probe.NewWithTimeout(cfg, cfg.TestProbeTimeout()),
+		catalog:    strategy.DefaultCatalog(),
+		targets:    map[string]*targetState{},
+		selected:   map[string]string{},
 	}
 	e.loadSelected()
 	for _, t := range cfg.Targets {
@@ -105,6 +112,7 @@ func New(cfg *config.Config) *Engine {
 	}
 	e.tunnel = tunnel.New(cfg.Tunnel, e.shouldTunnel)
 	e.tunnelProber = probe.NewWithDialer(cfg, e.tunnel.DialContext)
+	e.tunnelTest = probe.NewWithDialerTimeout(cfg, e.tunnel.DialContext, cfg.TestProbeTimeout())
 	return e
 }
 
@@ -303,7 +311,7 @@ func (e *Engine) autoSelectTarget(ctx context.Context, id string) {
 	}()
 
 	if mode == "tunnel" {
-		results := e.tunnelProber.ProbeTargets(ctx, []config.Target{st.cfg})
+		results := e.tunnelTest.ProbeTargets(ctx, []config.Target{st.cfg})
 		e.mu.Lock()
 		st.status.Results = results
 		st.status.LastCheck = time.Now()
@@ -362,7 +370,7 @@ func (e *Engine) tryStrategy(ctx context.Context, st *targetState, s strategy.St
 		return tr
 	}
 
-	results := e.prober.ProbeTargets(ctx, []config.Target{st.cfg})
+	results := e.testProber.ProbeTargets(ctx, []config.Target{st.cfg})
 	tr.Results = results
 	tr.OK = probe.AllOK(results)
 	tr.Score = score(results)
@@ -537,6 +545,7 @@ func (e *Engine) StopTarget(id string) error {
 }
 
 func (e *Engine) StopAllTargets() {
+	e.CancelTest()
 	e.mu.RLock()
 	states := make([]*targetState, 0, len(e.targets))
 	for _, st := range e.targets {
@@ -553,13 +562,25 @@ func (e *Engine) StopAllTargets() {
 	e.mu.Unlock()
 }
 
+func (e *Engine) CancelTest() {
+	e.mu.Lock()
+	cancel := e.testCancel
+	e.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
+	ctx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
 	if e.testing {
 		e.mu.Unlock()
+		cancel()
 		return nil
 	}
 	e.testing = true
+	e.testCancel = cancel
 	e.progress = TestProgress{Active: true, Started: time.Now()}
 	total := 0
 	for _, id := range e.order {
@@ -613,7 +634,7 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 			e.progress.StrategyID = "tunnel"
 			e.progress.StrategyName = "tunnel"
 			e.mu.Unlock()
-			results := e.tunnelProber.ProbeTargets(ctx, []config.Target{target})
+			results := e.tunnelTest.ProbeTargets(ctx, []config.Target{target})
 			tr := TestResult{StrategyID: "tunnel", Name: "Tunnel", Results: results, OK: probe.AllOK(results), Score: score(results)}
 			e.appendTest(st, tr)
 			out = append(out, tr)
@@ -667,17 +688,21 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 }
 
 func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
+	ctx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
 	if e.testing {
 		e.mu.Unlock()
+		cancel()
 		return nil
 	}
 	st := e.targets[id]
 	if st == nil {
 		e.mu.Unlock()
+		cancel()
 		return nil
 	}
 	e.testing = true
+	e.testCancel = cancel
 	total := len(e.catalog)
 	if st.cfg.Mode == "tunnel" {
 		total = 1
@@ -685,8 +710,10 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 	e.progress = TestProgress{Active: true, Total: total, TargetID: id, TargetName: st.cfg.Name, Started: time.Now()}
 	e.mu.Unlock()
 	defer func() {
+		cancel()
 		e.mu.Lock()
 		e.testing = false
+		e.testCancel = nil
 		e.progress.Active = false
 		e.mu.Unlock()
 	}()
@@ -704,7 +731,7 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 	}()
 
 	if st.cfg.Mode == "tunnel" {
-		results := e.tunnelProber.ProbeTargets(ctx, []config.Target{st.cfg})
+		results := e.tunnelTest.ProbeTargets(ctx, []config.Target{st.cfg})
 		tr := TestResult{StrategyID: "tunnel", Name: "Tunnel", Results: results, OK: probe.AllOK(results), Score: score(results)}
 		e.appendTest(st, tr)
 		out = append(out, tr)
@@ -788,6 +815,12 @@ func (e *Engine) Status() Status {
 		StrategyCount: len(e.catalog),
 		WinwsPath:     e.cfg.WinwsPath,
 		TestProgress:  e.progress,
+	}
+	if exe, err := os.Executable(); err == nil {
+		s.ExePath = exe
+	}
+	if _, err := os.Stat(e.cfg.WinwsPath); err == nil {
+		s.WinwsExists = true
 	}
 	if e.tunnel != nil {
 		s.Tunnel = e.tunnel.Status()

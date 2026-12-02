@@ -46,6 +46,9 @@ func main() {
 		cfg.ListenAddr = *listen
 	}
 	cfg.Normalize()
+	if ensureWinwsPath(cfg) {
+		_ = cfg.SaveRelative(cfgPath)
+	}
 
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		log.Fatalf("create data dir: %v", err)
@@ -89,6 +92,32 @@ func main() {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 	_ = srv.Shutdown(shutdownCtx)
+}
+
+func ensureWinwsPath(cfg *config.Config) bool {
+	if _, err := os.Stat(cfg.WinwsPath); err == nil {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	exeDir := filepath.Dir(exe)
+	candidates := []string{
+		filepath.Join(exeDir, "bin", "winws.exe"),
+		filepath.Join(exeDir, "winws.exe"),
+	}
+	if cfg.BinDir != "" {
+		candidates = append(candidates, filepath.Join(cfg.BinDir, "winws.exe"))
+	}
+	for _, candidate := range candidates {
+		if _, err := os.Stat(candidate); err == nil {
+			cfg.WinwsPath = candidate
+			cfg.BinDir = filepath.Dir(candidate)
+			return true
+		}
+	}
+	return false
 }
 
 func resolveConfigPath(p string) string {

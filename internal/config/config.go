@@ -30,6 +30,7 @@ type Config struct {
 	CheckIntervalS  int `json:"check_interval_seconds"`
 	FailThreshold   int `json:"fail_threshold"`
 	StrategyTimeout int `json:"strategy_timeout_seconds"`
+	TestTimeout     int `json:"test_timeout_seconds"`
 	StartDelayS     int `json:"start_delay_seconds"`
 
 	Targets []Target     `json:"targets"`
@@ -64,6 +65,7 @@ func Default() *Config {
 		CheckIntervalS:  60,
 		FailThreshold:   3,
 		StrategyTimeout: 20,
+		TestTimeout:     8,
 		StartDelayS:     3,
 		Targets:         DefaultTargets(),
 		Tunnel: TunnelConfig{
@@ -143,6 +145,9 @@ func (c *Config) Normalize() {
 	}
 	if c.StrategyTimeout <= 0 {
 		c.StrategyTimeout = 20
+	}
+	if c.TestTimeout <= 0 {
+		c.TestTimeout = 8
 	}
 	if c.StartDelayS <= 0 {
 		c.StartDelayS = 3
@@ -258,6 +263,10 @@ func (c *Config) StartDelay() time.Duration {
 
 func (c *Config) ProbeTimeout() time.Duration {
 	return time.Duration(c.StrategyTimeout) * time.Second
+}
+
+func (c *Config) TestProbeTimeout() time.Duration {
+	return time.Duration(c.TestTimeout) * time.Second
 }
 
 func (c *Config) TargetByID(id string) (Target, bool) {

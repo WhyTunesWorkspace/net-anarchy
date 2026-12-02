@@ -25,11 +25,21 @@ type Prober struct {
 type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
 func New(cfg *config.Config) *Prober {
-	return NewWithDialer(cfg, nil)
+	return NewWithDialerTimeout(cfg, nil, 0)
 }
 
 func NewWithDialer(cfg *config.Config, dial DialFunc) *Prober {
-	timeout := time.Duration(cfg.StrategyTimeout) * time.Second
+	return NewWithDialerTimeout(cfg, dial, 0)
+}
+
+func NewWithTimeout(cfg *config.Config, timeout time.Duration) *Prober {
+	return NewWithDialerTimeout(cfg, nil, timeout)
+}
+
+func NewWithDialerTimeout(cfg *config.Config, dial DialFunc, timeout time.Duration) *Prober {
+	if timeout <= 0 {
+		timeout = cfg.ProbeTimeout()
+	}
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}

@@ -58,7 +58,7 @@ cd net-anarchy
 Установщик:
 
 ```powershell
-.\scripts\build-installer.ps1 -Version v0.2.0
+.\scripts\build-installer.ps1 -Version v0.2.1
 ```
 
 Нужен [Inno Setup 6](https://jrsoftware.org/isdl.php).
@@ -72,6 +72,8 @@ cd net-anarchy
 3. Смотрите прогресс: текущий сервис, стратегия, `done/total`.
 4. После теста у каждого сервиса будет своя выбранная стратегия.
 5. Вкладка **Обзор** — статус процессов и авто-переключение.
+
+Тест может занимать минуты: каждая стратегия проверяется с таймаутом `test_timeout_seconds` (по умолчанию 8 с). Кнопка **«Остановить всё»** отменяет текущий тест.
 
 Чтобы отключить автооткрытие браузера:
 
@@ -140,6 +142,7 @@ Telegram, Spotify и SoundCloud убраны из стандартных про�
 | `check_interval_seconds` | Интервал health-check. |
 | `fail_threshold` | Ошибок подряд до автоподбора. |
 | `strategy_timeout_seconds` | Таймаут проверки URL. |
+| `test_timeout_seconds` | Таймаут проверки при автоподборе (короче, чтобы тест не «залипал»). |
 | `start_delay_seconds` | Пауза после запуска `winws`. |
 | `targets` | Профили сервисов: `id`, `name`, `url`, `domains`, `enabled`, `mode`, `strategy_id`. |
 | `tunnel` | `enabled`, `listen_addr`, `upstream`. |
@@ -194,8 +197,8 @@ go build ./...
 go vet ./...
 go test ./...
 
-.\scripts\package-release.ps1 -Version v0.2.0
-.\scripts\build-installer.ps1 -Version v0.2.0
+.\scripts\package-release.ps1 -Version v0.2.1
+.\scripts\build-installer.ps1 -Version v0.2.1
 ```
 
 Релизный workflow по тегу `v*` скачивает актуальный zapret-бандл Flowseal, собирает portable-zip и установщик, публикует оба файла.

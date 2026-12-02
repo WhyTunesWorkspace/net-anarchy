@@ -46,7 +46,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.engine.Status())
+	st := s.engine.Status()
+	st.ConfigPath = s.cfgPath
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {

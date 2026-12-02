@@ -10,6 +10,7 @@
   "check_interval_seconds": 60,
   "fail_threshold": 3,
   "strategy_timeout_seconds": 20,
+  "test_timeout_seconds": 8,
   "start_delay_seconds": 3,
   "targets": [
     {

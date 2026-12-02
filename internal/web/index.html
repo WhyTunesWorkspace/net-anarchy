@@ -139,6 +139,12 @@
     <div class="bar"><div id="progressBar"></div></div>
   </div>
 
+  <div id="winwsWarning" class="panel hidden" style="border-color: rgba(255,107,129,.5); background: rgba(255,107,129,.06)">
+    <div class="panel-head"><h2 style="color:var(--red)">winws не найден</h2></div>
+    <div class="muted">Тесты не смогут запускать стратегии, пока путь не исправлен. Проверьте, что рядом с exe есть папка <code>bin\winws.exe</code>, или переустановите полный архив.</div>
+    <div class="domain-list" id="winwsPaths" style="margin-top:8px"></div>
+  </div>
+
   <!-- Overview -->
   <section class="page active" id="page-overview">
     <div class="grid cards">
@@ -311,6 +317,14 @@ function renderStatus(st) {
   $("appState").textContent = st.test_progress?.active ? "тест выполняется" : (running ? "работает" : "ожидает");
   $("appState").className = "pill " + (st.test_progress?.active ? "warn" : (running ? "good" : ""));
 
+  $("winwsWarning").classList.toggle("hidden", !!st.winws_exists);
+  if (!st.winws_exists) {
+    $("winwsPaths").innerHTML =
+      "winws: <code>" + esc(st.winws_path || "—") + "</code><br>" +
+      "exe: <code>" + esc(st.exe_path || "—") + "</code><br>" +
+      "config: <code>" + esc(st.config_path || "—") + "</code>";
+  }
+
   $("runningCount").textContent = running + " / " + targets.length;
   $("runningCount").className = "value " + (running ? "ok" : "warn");
   $("strategyCount").textContent = st.strategy_count ?? "—";
@@ -347,10 +361,12 @@ function renderProgress(p) {
   const total = p.total || 0;
   const done = p.done || 0;
   const pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0;
-  $("progressText").textContent = "Тест: " + (p.target_name || "—") + " → " + (p.strategy_name || "—");
+  const started = p.started ? new Date(p.started).getTime() : 0;
+  const elapsed = started ? Math.max(0, Math.round((Date.now() - started) / 1000)) : 0;
+  $("progressText").textContent = "Тест: " + (p.target_name || "—") + " → " + (p.strategy_name || "—") + " · " + elapsed + " с";
   $("progressCount").textContent = done + " / " + total;
   $("progressBar").style.width = pct + "%";
-  $("testCurrent").textContent = "Сейчас: " + (p.target_name || "—") + " → " + (p.strategy_name || "—");
+  $("testCurrent").textContent = "Сейчас: " + (p.target_name || "—") + " → " + (p.strategy_name || "—") + " · " + elapsed + " с";
   $("testCounter").textContent = done + " / " + total + " (" + pct + "%)";
   $("testBar").style.width = pct + "%";
   $("testState").textContent = "тест выполняется…";
