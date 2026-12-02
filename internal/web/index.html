@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clearway — обход блокировок</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #141b30;
+    --panel2: #1b2440;
+    --text: #e8edf8;
+    --muted: #8b97b5;
+    --green: #2dd4a7;
+    --red: #ff6b81;
+    --yellow: #ffc857;
+    --blue: #5aa9ff;
+    --border: #263252;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at top left, #17203a, var(--bg) 45%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    padding: 28px 32px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+  h1 span { color: var(--green); }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  main { padding: 0 32px 40px; max-width: 1280px; margin: 0 auto; }
+  .grid { display: grid; gap: 16px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--panel2));
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+  .card .value { font-size: 20px; margin-top: 8px; font-weight: 600; word-break: break-word; }
+  .ok { color: var(--green); }
+  .bad { color: var(--red); }
+  .warn { color: var(--yellow); }
+  .panel {
+    margin-top: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .panel-head h2 { margin: 0; font-size: 17px; }
+  button {
+    background: var(--blue);
+    color: #061024;
+    border: 0;
+    border-radius: 9px;
+    padding: 9px 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button:hover { filter: brightness(1.08); }
+  button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
+  button.danger { background: var(--red); color: #24060b; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+  tr:last-child td { border-bottom: 0; }
+  .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
+  .pill.good { color: var(--green); border-color: rgba(45,212,167,.4); background: rgba(45,212,167,.08); }
+  .pill.bad { color: var(--red); border-color: rgba(255,107,129,.4); background: rgba(255,107,129,.08); }
+  .muted { color: var(--muted); }
+  .logs {
+    background: #070b16;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    max-height: 280px;
+    overflow: auto;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .switch { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); }
+  .toast {
+    position: fixed; right: 22px; bottom: 22px; background: var(--panel2);
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px;
+    max-width: 420px; font-size: 13px; opacity: 0; transform: translateY(10px);
+    transition: .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { border-color: rgba(255,107,129,.5); color: var(--red); }
+  @media (max-width: 640px) { header, main { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Clear<span>way</span></h1>
+    <div class="sub">Автоподбор и авто-переключение стратегий winws · локальная панель</div>
+  </div>
+  <div class="row">
+    <button class="secondary" onclick="refreshAll()">Обновить</button>
+    <button class="secondary" onclick="testAll()" id="testBtn">Тест всех стратегий</button>
+    <button class="danger" onclick="stopStrategy()" id="stopBtn">Остановить winws</button>
+  </div>
+</header>
+
+<main>
+  <section class="grid cards" id="cards">
+    <div class="card"><div class="label">Процесс winws</div><div class="value" id="proc">—</div></div>
+    <div class="card"><div class="label">Текущая стратегия</div><div class="value" id="current">—</div></div>
+    <div class="card"><div class="label">Последняя проверка</div><div class="value" id="lastCheck">—</div></div>
+    <div class="card"><div class="label">Серия ошибок</div><div class="value" id="streak">—</div></div>
+    <div class="card"><div class="label">Авто-переключение</div><div class="value" id="autoState">—</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Проверка сервисов</h2>
+      <div class="switch">
+        <input type="checkbox" id="autoSwitch" onchange="setAutoSwitch(this.checked)">
+        <label for="autoSwitch">Авто-переключение при сбоях</label>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Сервис</th><th>Статус</th><th>HTTP</th><th>Задержка</th><th>Ошибка</th></tr></thead>
+      <tbody id="targets"><tr><td colspan="5" class="muted">Нет данных</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Стратегии</h2><span class="muted" id="catalogCount"></span></div>
+    <table>
+      <thead><tr><th>ID</th><th>Название</th><th>Теги</th><th></th></tr></thead>
+      <tbody id="strategies"><tr><td colspan="4" class="muted">Загрузка…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Результаты последнего теста</h2><span class="muted" id="testState"></span></div>
+    <table>
+      <thead><tr><th>Стратегия</th><th>Результат</th><th>Оценка</th><th>Время</th><th>Детали</th></tr></thead>
+      <tbody id="tests"><tr><td colspan="5" class="muted">Тест ещё не запускался</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Логи winws</h2><span class="muted">последние 600 строк</span></div>
+    <div class="logs" id="logs">—</div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let catalog = [];
+
+function toast(msg, isError) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.className = "toast show" + (isError ? " error" : "");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.className = "toast", 3500);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function fmtTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? "—" : d.toLocaleTimeString("ru-RU");
+}
+
+function renderStatus(st) {
+  $("proc").textContent = st.process_running ? "работает" : "остановлен";
+  $("proc").className = "value " + (st.process_running ? "ok" : "bad");
+  $("current").textContent = st.current ? st.current.name : (st.selected_id || "не выбрана");
+  $("lastCheck").textContent = fmtTime(st.last_check);
+  $("streak").textContent = st.failing_streak || 0;
+  $("streak").className = "value " + ((st.failing_streak || 0) > 0 ? "warn" : "ok");
+  $("autoState").textContent = st.auto_switch ? "включено" : "выключено";
+  $("autoState").className = "value " + (st.auto_switch ? "ok" : "warn");
+  $("autoSwitch").checked = !!st.auto_switch;
+  $("testState").textContent = st.testing ? "тест выполняется…" : "";
+  $("testBtn").disabled = !!st.testing;
+  $("stopBtn").disabled = !st.process_running;
+
+  const rows = (st.results || []).map(r => `
+    <tr>
+      <td>${esc(r.name)}</td>
+      <td><span class="pill ${r.ok ? "good" : "bad"}">${r.ok ? "OK" : "FAIL"}</span></td>
+      <td>${r.status || "—"}</td>
+      <td>${r.latency_ms != null ? r.latency_ms + " ms" : "—"}</td>
+      <td class="muted">${esc(r.error || "")}</td>
+    </tr>`).join("");
+  $("targets").innerHTML = rows || '<tr><td colspan="5" class="muted">Нет данных</td></tr>';
+
+  const tests = (st.last_test || []).slice().reverse().map(t => `
+    <tr>
+      <td>${esc(t.name)}<div class="muted">${esc(t.strategy_id)}</div></td>
+      <td><span class="pill ${t.ok ? "good" : "bad"}">${t.ok ? "OK" : "FAIL"}</span></td>
+      <td>${t.score}</td>
+      <td>${t.duration_ms} ms</td>
+      <td class="muted">${esc(t.error || (t.results || []).filter(r => !r.ok).map(r => r.name).join(", "))}</td>
+    </tr>`).join("");
+  $("tests").innerHTML = tests || '<tr><td colspan="5" class="muted">Тест ещё не запускался</td></tr>';
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadCatalog() {
+  const data = await api("/api/catalog");
+  catalog = data.strategies || [];
+  $("catalogCount").textContent = catalog.length + " стратегий";
+  $("strategies").innerHTML = catalog.map(s => `
+    <tr>
+      <td><code>${esc(s.id)}</code></td>
+      <td>${esc(s.name)}<div class="muted">${esc(s.description)}</div></td>
+      <td>${(s.tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join(" ")}</td>
+      <td><button onclick="startStrategy('${esc(s.id)}')">Запустить</button></td>
+    </tr>`).join("") || '<tr><td colspan="4" class="muted">Каталог пуст</td></tr>';
+}
+
+async function loadStatus() {
+  try { renderStatus(await api("/api/status")); } catch (e) { toast(e.message, true); }
+}
+
+async function loadLogs() {
+  try {
+    const data = await api("/api/logs");
+    const lines = data.lines || [];
+    const el = $("logs");
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+    el.textContent = lines.length ? lines.join("\n") : "—";
+    if (atBottom) el.scrollTop = el.scrollHeight;
+  } catch (e) { /* ignore */ }
+}
+
+async function startStrategy(id) {
+  try {
+    await api("/api/start", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id})});
+    toast("Стратегия запущена: " + id);
+    await refreshAll();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function stopStrategy() {
+  try {
+    await api("/api/stop", {method:"POST"});
+    toast("winws остановлен");
+    await refreshAll();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function testAll() {
+  try {
+    await api("/api/test", {method:"POST"});
+    toast("Тест запущен — это может занять несколько минут");
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function setAutoSwitch(enabled) {
+  try {
+    await api("/api/autoswitch", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({enabled})});
+    toast("Авто-переключение " + (enabled ? "включено" : "выключено"));
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function refreshAll() {
+  await Promise.allSettled([loadStatus(), loadLogs()]);
+}
+
+loadCatalog().catch(e => toast(e.message, true));
+refreshAll();
+setInterval(loadStatus, 3000);
+setInterval(loadLogs, 4000);
+</script>
+</body>
+</html>
