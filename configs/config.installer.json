@@ -1,11 +1,9 @@
 {
+  "schema_version": 2,
   "listen_addr": "127.0.0.1:16789",
   "bin_dir": "bin",
   "winws_path": "bin/winws.exe",
-  "winws_extra_args": [
-    "--hostlist=lists/list-general.txt",
-    "--ipset=lists/ipset-all.txt"
-  ],
+  "winws_extra_args": [],
   "data_dir": "data",
   "auto_start": true,
   "auto_switch": true,
@@ -14,11 +12,34 @@
   "strategy_timeout_seconds": 20,
   "start_delay_seconds": 3,
   "targets": [
-    { "name": "YouTube", "url": "https://www.youtube.com/generate_204", "kind": "http", "enabled": true, "critical": true },
-    { "name": "Discord", "url": "https://discord.com/api/v10/gateway", "kind": "http", "enabled": true, "critical": true },
-    { "name": "Telegram", "url": "https://api.telegram.org", "kind": "http", "enabled": true, "critical": true },
-    { "name": "Spotify", "url": "https://api.spotify.com/", "kind": "http", "enabled": true, "critical": false },
-    { "name": "SoundCloud", "url": "https://soundcloud.com/", "kind": "http", "enabled": true, "critical": false },
-    { "name": "Cloudflare", "url": "https://1.1.1.1/cdn-cgi/trace", "kind": "http", "enabled": true, "critical": false }
-  ]
+    {
+      "id": "discord",
+      "name": "Discord",
+      "url": "https://discord.com/api/v10/gateway",
+      "domains": ["discord.com", "discord.gg", "discordapp.com", "discordapp.net", "discord.media", "discordstatus.com", "discord.dev", "discord.new", "discord.gift", "discord.gifts", "discord.co", "discord.store", "dis.gd", "discord-attachments-uploads-prd.storage.googleapis.com"],
+      "enabled": true,
+      "mode": "dpi"
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "url": "https://www.youtube.com/generate_204",
+      "domains": ["youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "youtube-nocookie.com", "youtubei.googleapis.com", "youtube.googleapis.com", "googleusercontent.com"],
+      "enabled": true,
+      "mode": "dpi"
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "url": "https://www.cloudflare.com/cdn-cgi/trace",
+      "domains": ["cloudflare.com", "cloudflare-dns.com", "cloudflareclient.com", "cloudflareinsights.com", "cloudflarestream.com", "cloudflareapps.com", "cloudflareaccess.com", "cloudflare-ech.com", "cloudflareok.com", "cloudflareportal.com", "cloudflarestatus.com", "cloudflaretest.com", "cloudflarebolt.com", "cloudflarepartners.com", "cloudflarepreview.com", "cloudflareresolve.com", "cloudflaressl.com", "cloudflarestorage.com"],
+      "enabled": true,
+      "mode": "dpi"
+    }
+  ],
+  "tunnel": {
+    "enabled": false,
+    "listen_addr": "127.0.0.1:1080",
+    "upstream": ""
+  }
 }

@@ -6,6 +6,8 @@
 - хотите обновить zapret вручную;
 - используете свой набор стратегий/файлов.
 
+> Net Anarchy сам генерирует отдельный hostlist для каждого сервиса в `data/hostlists/<id>.txt` и передаёт его в `winws` как `--hostlist=...`. Не добавляйте глобальный `--hostlist` в `winws_extra_args`, если не хотите применять его ко всем профилям.
+
 ## Ручная установка
 
 1. Откройте <https://github.com/Flowseal/zapret-discord-youtube/releases/latest>.

@@ -52,3 +52,63 @@ func TestResolveRelativePaths(t *testing.T) {
 		t.Fatalf("unexpected winws path: %q", c.WinwsPath)
 	}
 }
+
+func TestDomainsFromURL(t *testing.T) {
+	got := DomainsFromURL("https://www.example.com/some/page?x=1")
+	want := []string{"www.example.com", "example.com"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}
+
+func TestAddTargetUniqueIDs(t *testing.T) {
+	c := Default()
+	c.Normalize()
+	a := c.AddTarget(Target{Name: "Reddit", URL: "https://www.reddit.com/", Enabled: true, Mode: "dpi"})
+	b := c.AddTarget(Target{Name: "Reddit", URL: "https://redd.it/", Enabled: true, Mode: "dpi"})
+	if a.ID == b.ID {
+		t.Fatalf("expected unique ids, got %q and %q", a.ID, b.ID)
+	}
+	if len(b.Domains) == 0 {
+		t.Fatal("expected domains to be derived from URL")
+	}
+}
+
+func TestMigrateV1RemovesUnsupportedServices(t *testing.T) {
+	c := &Config{
+		Targets: []Target{
+			{Name: "Discord", URL: "https://discord.com/api/v10/gateway", Enabled: true},
+			{Name: "Spotify", URL: "https://api.spotify.com/", Enabled: true},
+			{Name: "Telegram", URL: "https://api.telegram.org", Enabled: true},
+		},
+		WinwsExtraArgs: []string{"--hostlist=lists/old.txt", "--dpi-desync=fake"},
+	}
+	c.Normalize()
+	if c.SchemaVersion != 2 {
+		t.Fatalf("schema version = %d", c.SchemaVersion)
+	}
+	for _, target := range c.Targets {
+		if target.Name == "Spotify" || target.Name == "Telegram" {
+			t.Fatalf("unsupported service was not removed: %+v", target)
+		}
+		if target.Name == "Cloudflare" {
+			found := false
+			for _, d := range target.Domains {
+				if d == "cloudflare.com" {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("cloudflare profile was not upgraded: %+v", target)
+			}
+		}
+	}
+	if len(c.WinwsExtraArgs) != 1 || c.WinwsExtraArgs[0] != "--dpi-desync=fake" {
+		t.Fatalf("unexpected extra args: %v", c.WinwsExtraArgs)
+	}
+}

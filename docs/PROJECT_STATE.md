@@ -17,14 +17,15 @@
 - Go-проект в `C:\Users\whytu\zapret-auto`.
 - Модуль: `github.com/WhyTunesWorkspace/net-anarchy` (репозиторий `net-anarchy`, продукт Net Anarchy).
 - Реализованы пакеты:
-  - `internal/config` — JSON-конфиг, значения по умолчанию, `winws_path`, `winws_extra_args`, тайминги, цели.
+  - `internal/config` — JSON-конфиг схемы 2, профили сервисов, домены, миграция v1, туннель, пути относительно config.json.
   - `internal/strategy` — модель стратегии и встроенный каталог из 8 шаблонов.
-  - `internal/probe` — HTTP-проверки и `AllCriticalOK`.
+  - `internal/probe` — HTTP-проверки, в том числе через dialer туннеля.
   - `internal/winws` — запуск/остановка `winws.exe`, кольцевой буфер логов, Windows-специфичные атрибуты процесса.
-  - `internal/engine` — автоподбор, health-check, авто-переключение, сохранение выбранной стратегии.
-  - `internal/api` — JSON API.
-  - `internal/web` — встроенный `index.html` (go:embed).
-  - `cmd/netanarchy` — точка входа.
+  - `internal/engine` — параллельные профили, отдельный `winws` на сервис, автоподбор, health-check, прогресс теста.
+  - `internal/tunnel` — локальный SOCKS5, upstream SOCKS5/HTTP CONNECT, PAC.
+  - `internal/api` — JSON API, профили, тесты, туннель, PAC.
+  - `internal/web` — встроенный `index.html` с вкладками.
+  - `cmd/netanarchy` — точка входа, автооткрытие браузера, config.json рядом с exe.
 - Добавлены `README.md`, `LICENSE`, `configs/config.example.json`, `configs/config.installer.json`, `docs/*`.
 - Добавлены упаковка и установщик: `scripts/package-release.ps1`, `scripts/build-installer.ps1`, `installer/netanarchy.iss`, `third_party/*`.
 - `go build ./...`, `go test ./...`, `go vet ./...` проходят (2026-12-02).
@@ -43,24 +44,25 @@
 | Область | Статус |
 |---------|--------|
 | Сборка Go | OK (`go build ./...`, `go test ./...`, `go vet ./...`) |
-| Веб-интерфейс | Готов, требует проверки с реальным winws под администратором |
-| Управление winws | Реализовано, проверено на ошибке elevation |
-| Автоподбор | Реализован, требует проверки на реальных блокировках |
+| Веб-интерфейс | Вкладки Обзор/Сервисы/Тест/Туннель/Логи, прогресс теста |
+| Управление winws | Отдельный процесс на каждый DPI-профиль, проверено на ошибке elevation |
+| Автоподбор | По профилям, с прогрессом и результатами по каждому сервису |
+| Туннель | SOCKS5 + upstream SOCKS5/HTTP + PAC, проверен через curl |
 | Упаковка с winws | Готово: `package-release.ps1` скачивает Flowseal 1.10.4, кладёт `bin/` и `lists/` |
 | Установщик | Готово: Inno Setup, выбор папки, ярлыки, UAC-лаунчер |
 | GitHub | Репозиторий `WhyTunesWorkspace/net-anarchy` создан, `main` запушен |
-| Релиз | Актуальный: `v0.1.2` (portable zip + setup.exe) |
+| Релиз | Актуальный: `v0.2.0` (portable zip + setup.exe) |
 | Служба Windows | Не реализована (осознанно отложено) |
 
 ## Следующие шаги
 
-1. Проверить приложение с реальным `winws.exe` под администратором:
-   - установка через setup.exe в выбранную папку;
-   - запуск через `netanarchy-admin.cmd`;
-   - тест всех стратегий;
-   - сохранение `data/selected.json`;
-   - авто-переключение.
-2. Опционально: режим службы Windows, горячая перезагрузка конфига, экспорт логов.
+1. Проверить `v0.2.0` с реальным `winws.exe` под администратором:
+   - параллельный запуск Discord/YouTube/Cloudflare;
+   - подбор стратегии для каждого профиля;
+   - авто-переключение;
+   - сохранение `data/strategies.json`.
+2. Проверить туннель с реальным upstream-прокси.
+3. Опционально: режим службы Windows, горячая перезагрузка конфига, экспорт логов.
 
 ## Полезные команды
 

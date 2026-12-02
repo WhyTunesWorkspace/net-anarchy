@@ -5,10 +5,14 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,6 +27,7 @@ func main() {
 	var (
 		configPath  = flag.String("config", "config.json", "path to config file")
 		listen      = flag.String("listen", "", "override listen address (for example 127.0.0.1:16789)")
+		noBrowser   = flag.Bool("no-browser", false, "do not open the web UI automatically")
 		showVersion = flag.Bool("version", false, "print version and exit")
 	)
 	flag.Parse()
@@ -32,13 +37,7 @@ func main() {
 		return
 	}
 
-	cfgPath := *configPath
-	if !filepath.IsAbs(cfgPath) {
-		if abs, err := filepath.Abs(cfgPath); err == nil {
-			cfgPath = abs
-		}
-	}
-
+	cfgPath := resolveConfigPath(*configPath)
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		log.Fatalf("load config: %v", err)
@@ -58,17 +57,26 @@ func main() {
 	eng.Start(ctx)
 
 	srv := &http.Server{
-		Addr:              cfg.ListenAddr,
 		Handler:           api.New(eng, cfg, cfgPath).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
+	ln, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		log.Fatalf("listen %s: %v", cfg.ListenAddr, err)
+	}
+
+	uiURL := browserURL(cfg.ListenAddr)
 	go func() {
-		log.Printf("Net Anarchy %s listening on http://%s", version, cfg.ListenAddr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Printf("Net Anarchy %s listening on %s", version, uiURL)
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http server: %v", err)
 		}
 	}()
+
+	if !*noBrowser {
+		go openBrowser(uiURL)
+	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
@@ -81,4 +89,53 @@ func main() {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 	_ = srv.Shutdown(shutdownCtx)
+}
+
+func resolveConfigPath(p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		exeDir := filepath.Dir(exe)
+		exeCandidate := filepath.Join(exeDir, p)
+		if _, statErr := os.Stat(exeCandidate); statErr == nil {
+			return exeCandidate
+		}
+		// In `go run` the executable lives in a temporary go-build directory.
+		// Prefer the current directory there so development uses the repo config.
+		if !strings.Contains(strings.ToLower(exeDir), "go-build") {
+			return exeCandidate
+		}
+	}
+	if abs, absErr := filepath.Abs(p); absErr == nil {
+		return abs
+	}
+	return p
+}
+
+func browserURL(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "http://" + listen
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	if err := cmd.Start(); err != nil {
+		log.Printf("open browser: %v", err)
+	}
 }

@@ -7,12 +7,14 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/WhyTunesWorkspace/net-anarchy/internal/config"
 	"github.com/WhyTunesWorkspace/net-anarchy/internal/probe"
 	"github.com/WhyTunesWorkspace/net-anarchy/internal/strategy"
+	"github.com/WhyTunesWorkspace/net-anarchy/internal/tunnel"
 	"github.com/WhyTunesWorkspace/net-anarchy/internal/winws"
 )
 
@@ -26,51 +28,124 @@ type TestResult struct {
 	DurationMS int64          `json:"duration_ms"`
 }
 
+type TestProgress struct {
+	Active       bool      `json:"active"`
+	TargetID     string    `json:"target_id,omitempty"`
+	TargetName   string    `json:"target_name,omitempty"`
+	StrategyID   string    `json:"strategy_id,omitempty"`
+	StrategyName string    `json:"strategy_name,omitempty"`
+	Done         int       `json:"done"`
+	Total        int       `json:"total"`
+	Started      time.Time `json:"started,omitempty"`
+}
+
+type TargetStatus struct {
+	ID             string         `json:"id"`
+	Name           string         `json:"name"`
+	URL            string         `json:"url"`
+	Domains        []string       `json:"domains"`
+	Enabled        bool           `json:"enabled"`
+	Mode           string         `json:"mode"`
+	StrategyID     string         `json:"strategy_id,omitempty"`
+	StrategyName   string         `json:"strategy_name,omitempty"`
+	ProcessRunning bool           `json:"process_running"`
+	LastCheck      time.Time      `json:"last_check,omitempty"`
+	Results        []probe.Result `json:"results,omitempty"`
+	FailingStreak  int            `json:"failing_streak"`
+	LastError      string         `json:"last_error,omitempty"`
+	Testing        bool           `json:"testing"`
+	LastTest       []TestResult   `json:"last_test,omitempty"`
+}
+
 type Status struct {
-	Running          bool               `json:"running"`
-	ProcessRunning   bool               `json:"process_running"`
-	Testing          bool               `json:"testing"`
-	AutoSwitch       bool               `json:"auto_switch"`
-	Current          *strategy.Strategy `json:"current,omitempty"`
-	SelectedID       string             `json:"selected_id,omitempty"`
-	LastCheck        time.Time          `json:"last_check,omitempty"`
-	Results          []probe.Result     `json:"results,omitempty"`
-	FailingStreak    int                `json:"failing_streak"`
-	LastError        string             `json:"last_error,omitempty"`
-	StrategyCount    int                `json:"strategy_count"`
-	WinwsPath        string             `json:"winws_path"`
-	ProcessStartedAt time.Time          `json:"process_started_at,omitempty"`
-	LastTest         []TestResult       `json:"last_test,omitempty"`
+	Running       bool           `json:"running"`
+	AutoSwitch    bool           `json:"auto_switch"`
+	Tunnel        tunnel.Status  `json:"tunnel"`
+	Targets       []TargetStatus `json:"targets"`
+	StrategyCount int            `json:"strategy_count"`
+	WinwsPath     string         `json:"winws_path"`
+	TestProgress  TestProgress   `json:"test_progress"`
+}
+
+type targetState struct {
+	cfg      config.Target
+	manager  *winws.Manager
+	strategy *strategy.Strategy
+	status   TargetStatus
+	testing  bool
 }
 
 type Engine struct {
-	mu       sync.RWMutex
-	cfg      *config.Config
-	prober   *probe.Prober
-	catalog  []strategy.Strategy
-	winws    *winws.Manager
-	current  *strategy.Strategy
-	selected string
-	status   Status
-	cancel   context.CancelFunc
-	running  bool
-	testing  bool
+	mu           sync.RWMutex
+	cfg          *config.Config
+	prober       *probe.Prober
+	tunnelProber *probe.Prober
+	catalog      []strategy.Strategy
+	targets      map[string]*targetState
+	order        []string
+	tunnel       *tunnel.Server
+	selected     map[string]string
+	cancel       context.CancelFunc
+	running      bool
+	testing      bool
+	progress     TestProgress
 }
 
 func New(cfg *config.Config) *Engine {
 	e := &Engine{
-		cfg:     cfg,
-		prober:  probe.New(cfg),
-		catalog: strategy.DefaultCatalog(),
-		winws:   winws.New(cfg.WinwsPath),
-		status: Status{
-			AutoSwitch:    cfg.AutoSwitch,
-			StrategyCount: len(strategy.DefaultCatalog()),
-			WinwsPath:     cfg.WinwsPath,
-		},
+		cfg:      cfg,
+		prober:   probe.New(cfg),
+		catalog:  strategy.DefaultCatalog(),
+		targets:  map[string]*targetState{},
+		selected: map[string]string{},
 	}
 	e.loadSelected()
+	for _, t := range cfg.Targets {
+		e.initTargetLocked(t)
+	}
+	e.tunnel = tunnel.New(cfg.Tunnel, e.shouldTunnel)
+	e.tunnelProber = probe.NewWithDialer(cfg, e.tunnel.DialContext)
 	return e
+}
+
+func (e *Engine) initTargetLocked(t config.Target) {
+	if t.ID == "" {
+		t.ID = strings.ToLower(strings.ReplaceAll(t.Name, " ", "-"))
+	}
+	mgr := winws.New(e.cfg.WinwsPath)
+	st := &targetState{
+		cfg:     t,
+		manager: mgr,
+		status: TargetStatus{
+			ID:      t.ID,
+			Name:    t.Name,
+			URL:     t.URL,
+			Domains: append([]string(nil), t.Domains...),
+			Enabled: t.Enabled,
+			Mode:    t.Mode,
+		},
+	}
+	if t.Mode == "tunnel" {
+		st.status.StrategyName = "tunnel"
+	}
+	if t.Mode != "tunnel" {
+		if id := e.selected[t.ID]; id != "" {
+			if s, ok := e.findStrategy(id); ok {
+				st.strategy = &s
+				st.status.StrategyID = s.ID
+				st.status.StrategyName = s.Name
+			}
+		}
+		if st.strategy == nil && t.StrategyID != "" {
+			if s, ok := e.findStrategy(t.StrategyID); ok {
+				st.strategy = &s
+				st.status.StrategyID = s.ID
+				st.status.StrategyName = s.Name
+			}
+		}
+	}
+	e.targets[t.ID] = st
+	e.order = append(e.order, t.ID)
 }
 
 func (e *Engine) Start(ctx context.Context) {
@@ -82,18 +157,21 @@ func (e *Engine) Start(ctx context.Context) {
 	loopCtx, cancel := context.WithCancel(ctx)
 	e.cancel = cancel
 	e.running = true
+	ids := append([]string(nil), e.order...)
 	autoStart := e.cfg.AutoStart
-	selected := e.current
+	tunnelEnabled := e.cfg.Tunnel.Enabled
 	e.mu.Unlock()
 
+	if tunnelEnabled {
+		if err := e.tunnel.Start(); err != nil {
+			log.Printf("[engine] tunnel start failed: %v", err)
+		}
+	}
+
 	if autoStart {
-		if selected != nil {
-			if err := e.activate(*selected); err != nil {
-				log.Printf("[engine] autostart failed: %v", err)
-			}
-		} else if len(e.catalog) > 0 {
-			if err := e.activate(e.catalog[0]); err != nil {
-				log.Printf("[engine] autostart failed: %v", err)
+		for _, id := range ids {
+			if err := e.startTargetIfAuto(id); err != nil {
+				log.Printf("[engine] autostart %s failed: %v", id, err)
 			}
 		}
 	}
@@ -111,7 +189,13 @@ func (e *Engine) Stop() {
 	if cancel != nil {
 		cancel()
 	}
-	_ = e.winws.Stop()
+	e.mu.Lock()
+	for _, st := range e.targets {
+		_ = st.manager.Stop()
+		st.status.ProcessRunning = false
+	}
+	e.mu.Unlock()
+	e.tunnel.Stop()
 }
 
 func (e *Engine) loop(ctx context.Context) {
@@ -129,81 +213,144 @@ func (e *Engine) loop(ctx context.Context) {
 }
 
 func (e *Engine) runCycle(ctx context.Context) {
-	results := e.prober.ProbeTargets(ctx, e.cfg.Targets)
-	ok := probe.AllCriticalOK(e.cfg.Targets, results)
-	now := time.Now()
+	e.mu.RLock()
+	ids := append([]string(nil), e.order...)
+	auto := e.cfg.AutoSwitch
+	threshold := e.cfg.FailThreshold
+	testing := e.testing
+	e.mu.RUnlock()
 
-	e.mu.Lock()
-	e.status.Results = results
-	e.status.LastCheck = now
-	if ok {
-		e.status.FailingStreak = 0
-		e.status.LastError = ""
-	} else {
-		e.status.FailingStreak++
-		e.status.LastError = "one or more critical targets are unreachable"
+	var needSwitch []string
+	for _, id := range ids {
+		e.mu.RLock()
+		st := e.targets[id]
+		var target config.Target
+		var mode string
+		if st != nil {
+			target = st.cfg
+			mode = st.cfg.Mode
+		}
+		e.mu.RUnlock()
+		if st == nil || !target.Enabled {
+			continue
+		}
+
+		var results []probe.Result
+		if mode == "tunnel" {
+			results = e.tunnelProber.ProbeTargets(ctx, []config.Target{target})
+		} else {
+			results = e.prober.ProbeTargets(ctx, []config.Target{target})
+		}
+		ok := probe.AllOK(results)
+
+		e.mu.Lock()
+		st.status.Results = results
+		st.status.LastCheck = time.Now()
+		if ok {
+			st.status.FailingStreak = 0
+			st.status.LastError = ""
+		} else {
+			st.status.FailingStreak++
+			st.status.LastError = "service is unreachable"
+		}
+		if auto && !ok && st.status.FailingStreak >= threshold && !testing && !st.testing {
+			needSwitch = append(needSwitch, id)
+		}
+		e.mu.Unlock()
 	}
-	needSwitch := e.cfg.AutoSwitch && !ok && e.status.FailingStreak >= e.cfg.FailThreshold && !e.testing
-	streak := e.status.FailingStreak
-	e.mu.Unlock()
 
-	if needSwitch {
-		log.Printf("[engine] critical targets failing (streak=%d), attempting auto-switch", streak)
-		e.autoSelect(ctx)
+	for _, id := range needSwitch {
+		e.autoSelectTarget(ctx, id)
 	}
 }
 
-func (e *Engine) autoSelect(ctx context.Context) {
+func (e *Engine) startTargetIfAuto(id string) error {
+	e.mu.RLock()
+	st := e.targets[id]
+	e.mu.RUnlock()
+	if st == nil || !st.cfg.Enabled {
+		return nil
+	}
+	if st.cfg.Mode == "tunnel" {
+		return nil
+	}
+	s := st.strategy
+	if s == nil && len(e.catalog) > 0 {
+		s = &e.catalog[0]
+	}
+	if s == nil {
+		return fmt.Errorf("empty strategy catalog")
+	}
+	return e.activateTarget(st, *s)
+}
+
+func (e *Engine) autoSelectTarget(ctx context.Context, id string) {
 	e.mu.Lock()
-	if e.testing {
+	st := e.targets[id]
+	if st == nil || st.testing || e.testing {
 		e.mu.Unlock()
 		return
 	}
-	e.testing = true
-	e.status.Testing = true
+	st.testing = true
+	st.status.Testing = true
+	mode := st.cfg.Mode
 	e.mu.Unlock()
 	defer func() {
 		e.mu.Lock()
-		e.testing = false
-		e.status.Testing = false
+		st.testing = false
+		st.status.Testing = false
 		e.mu.Unlock()
 	}()
+
+	if mode == "tunnel" {
+		results := e.tunnelProber.ProbeTargets(ctx, []config.Target{st.cfg})
+		e.mu.Lock()
+		st.status.Results = results
+		st.status.LastCheck = time.Now()
+		if probe.AllOK(results) {
+			st.status.FailingStreak = 0
+			st.status.LastError = ""
+		} else {
+			st.status.LastError = "tunnel probe failed"
+		}
+		e.mu.Unlock()
+		return
+	}
 
 	for _, s := range e.catalog {
 		if ctx.Err() != nil {
 			return
 		}
-		tr := e.tryStrategy(ctx, s)
-		e.appendTest(tr)
+		tr := e.tryStrategy(ctx, st, s)
+		e.appendTest(st, tr)
 		if tr.OK {
-			if err := e.activate(s); err != nil {
-				log.Printf("[engine] failed to activate selected strategy %s: %v", s.ID, err)
-				continue
+			if err := e.activateTarget(st, s); err == nil {
+				e.selectStrategy(st, s)
+				log.Printf("[engine] %s selected strategy %s", st.cfg.Name, s.Name)
 			}
-			e.selectCurrent(s)
-			log.Printf("[engine] strategy selected: %s", s.Name)
 			return
 		}
 	}
 
 	e.mu.Lock()
-	e.status.LastError = "no strategy passed all critical checks"
+	st.status.LastError = "no strategy passed for " + st.cfg.Name
+	st.status.ProcessRunning = false
 	e.mu.Unlock()
-	log.Printf("[engine] no strategy passed all critical checks")
+	_ = st.manager.Stop()
 }
 
-func (e *Engine) tryStrategy(ctx context.Context, s strategy.Strategy) TestResult {
+func (e *Engine) tryStrategy(ctx context.Context, st *targetState, s strategy.Strategy) TestResult {
 	start := time.Now()
 	tr := TestResult{StrategyID: s.ID, Name: s.Name}
-	if err := e.activate(s); err != nil {
+	if err := e.activateTarget(st, s); err != nil {
 		tr.Error = err.Error()
 		tr.DurationMS = time.Since(start).Milliseconds()
 		return tr
 	}
 	defer func() {
-		_ = e.winws.Stop()
+		_ = st.manager.Stop()
 		e.mu.Lock()
-		e.status.ProcessRunning = false
+		st.status.ProcessRunning = false
 		e.mu.Unlock()
 	}()
 
@@ -215,9 +362,9 @@ func (e *Engine) tryStrategy(ctx context.Context, s strategy.Strategy) TestResul
 		return tr
 	}
 
-	results := e.prober.ProbeTargets(ctx, e.cfg.Targets)
+	results := e.prober.ProbeTargets(ctx, []config.Target{st.cfg})
 	tr.Results = results
-	tr.OK = probe.AllCriticalOK(e.cfg.Targets, results)
+	tr.OK = probe.AllOK(results)
 	tr.Score = score(results)
 	tr.DurationMS = time.Since(start).Milliseconds()
 	return tr
@@ -239,67 +386,171 @@ func score(results []probe.Result) int {
 	return total
 }
 
-func (e *Engine) appendTest(tr TestResult) {
+func (e *Engine) activateTarget(st *targetState, s strategy.Strategy) error {
+	_ = st.manager.Stop()
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.status.LastTest = append(e.status.LastTest, tr)
-	if len(e.status.LastTest) > 50 {
-		e.status.LastTest = e.status.LastTest[len(e.status.LastTest)-50:]
-	}
-}
+	st.status.ProcessRunning = false
+	e.mu.Unlock()
 
-func (e *Engine) activate(s strategy.Strategy) error {
-	args := append([]string(nil), s.Args...)
-	args = append(args, e.cfg.WinwsExtraArgs...)
-	if err := e.winws.Start(args); err != nil {
+	if st.cfg.Mode == "tunnel" {
 		e.mu.Lock()
-		e.status.LastError = err.Error()
+		st.strategy = nil
+		st.status.StrategyID = ""
+		st.status.StrategyName = "tunnel"
+		st.status.LastError = ""
+		st.status.FailingStreak = 0
 		e.mu.Unlock()
+		return nil
+	}
+
+	hostlist, err := e.writeHostlist(st.cfg)
+	if err != nil {
+		e.setTargetError(st, err)
+		return err
+	}
+	args := append([]string(nil), s.Args...)
+	args = append(args, "--hostlist="+hostlist)
+	args = append(args, e.cfg.WinwsExtraArgs...)
+	if err := st.manager.Start(args); err != nil {
+		e.setTargetError(st, err)
 		return err
 	}
 	cp := s
 	e.mu.Lock()
-	e.current = &cp
-	e.status.Current = &cp
-	e.status.ProcessRunning = true
-	e.status.LastError = ""
-	e.status.FailingStreak = 0
+	st.strategy = &cp
+	st.status.StrategyID = s.ID
+	st.status.StrategyName = s.Name
+	st.status.ProcessRunning = true
+	st.status.LastError = ""
+	st.status.FailingStreak = 0
 	e.mu.Unlock()
 	return nil
 }
 
-func (e *Engine) selectCurrent(s strategy.Strategy) {
+func (e *Engine) writeHostlist(t config.Target) (string, error) {
+	domains := t.Domains
+	if len(domains) == 0 {
+		domains = config.DomainsFromURL(t.URL)
+	}
+	dir := filepath.Join(e.cfg.DataDir, "hostlists")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, t.ID+".txt")
+	var b strings.Builder
+	for _, d := range domains {
+		b.WriteString(d)
+		b.WriteByte('\n')
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func (e *Engine) setTargetError(st *targetState, err error) {
+	e.mu.Lock()
+	st.status.LastError = err.Error()
+	st.status.ProcessRunning = false
+	e.mu.Unlock()
+}
+
+func (e *Engine) selectStrategy(st *targetState, s strategy.Strategy) {
+	if st.cfg.Mode == "tunnel" {
+		return
+	}
 	e.mu.Lock()
 	cp := s
-	e.current = &cp
-	e.selected = s.ID
-	e.status.Current = &cp
-	e.status.SelectedID = s.ID
-	e.status.FailingStreak = 0
-	e.status.LastError = ""
+	st.strategy = &cp
+	e.selected[st.cfg.ID] = s.ID
+	st.status.StrategyID = s.ID
+	st.status.StrategyName = s.Name
+	st.status.FailingStreak = 0
+	st.status.LastError = ""
 	e.mu.Unlock()
-	e.saveSelected(s.ID)
+	e.saveSelected()
 }
 
-func (e *Engine) StartStrategy(id string) error {
-	for _, s := range e.catalog {
-		if s.ID == id {
-			if err := e.activate(s); err != nil {
-				return err
-			}
-			e.selectCurrent(s)
-			return nil
-		}
-	}
-	return fmt.Errorf("unknown strategy %q", id)
-}
-
-func (e *Engine) StopStrategy() error {
-	err := e.winws.Stop()
+func (e *Engine) appendTest(st *targetState, tr TestResult) {
 	e.mu.Lock()
-	e.status.ProcessRunning = false
+	defer e.mu.Unlock()
+	st.status.LastTest = append(st.status.LastTest, tr)
+	if len(st.status.LastTest) > 30 {
+		st.status.LastTest = st.status.LastTest[len(st.status.LastTest)-30:]
+	}
+}
+
+func (e *Engine) StartTarget(id, strategyID string) error {
+	e.mu.RLock()
+	st := e.targets[id]
+	e.mu.RUnlock()
+	if st == nil {
+		return fmt.Errorf("unknown target %q", id)
+	}
+	if st.cfg.Mode == "tunnel" {
+		_ = st.manager.Stop()
+		e.mu.Lock()
+		st.strategy = nil
+		st.status.StrategyID = ""
+		st.status.StrategyName = "tunnel"
+		st.status.ProcessRunning = false
+		st.status.LastError = ""
+		st.status.FailingStreak = 0
+		e.mu.Unlock()
+		return nil
+	}
+	var s *strategy.Strategy
+	if strategyID != "" {
+		found, ok := e.findStrategy(strategyID)
+		if !ok {
+			return fmt.Errorf("unknown strategy %q", strategyID)
+		}
+		s = &found
+	} else {
+		s = st.strategy
+	}
+	if s == nil && len(e.catalog) > 0 {
+		s = &e.catalog[0]
+	}
+	if s == nil {
+		return fmt.Errorf("empty strategy catalog")
+	}
+	if err := e.activateTarget(st, *s); err != nil {
+		return err
+	}
+	e.selectStrategy(st, *s)
+	return nil
+}
+
+func (e *Engine) StopTarget(id string) error {
+	e.mu.RLock()
+	st := e.targets[id]
+	e.mu.RUnlock()
+	if st == nil {
+		return fmt.Errorf("unknown target %q", id)
+	}
+	err := st.manager.Stop()
+	e.mu.Lock()
+	st.status.ProcessRunning = false
 	e.mu.Unlock()
 	return err
+}
+
+func (e *Engine) StopAllTargets() {
+	e.mu.RLock()
+	states := make([]*targetState, 0, len(e.targets))
+	for _, st := range e.targets {
+		states = append(states, st)
+	}
+	e.mu.RUnlock()
+	for _, st := range states {
+		_ = st.manager.Stop()
+	}
+	e.mu.Lock()
+	for _, st := range states {
+		st.status.ProcessRunning = false
+	}
+	e.mu.Unlock()
 }
 
 func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
@@ -309,68 +560,255 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 		return nil
 	}
 	e.testing = true
-	e.status.Testing = true
+	e.progress = TestProgress{Active: true, Started: time.Now()}
+	total := 0
+	for _, id := range e.order {
+		st := e.targets[id]
+		if st == nil || !st.cfg.Enabled {
+			continue
+		}
+		if st.cfg.Mode == "tunnel" {
+			total++
+		} else {
+			total += len(e.catalog)
+		}
+	}
+	e.progress.Total = total
+	ids := append([]string(nil), e.order...)
+	e.mu.Unlock()
+
+	defer func() {
+		e.mu.Lock()
+		e.testing = false
+		e.progress.Active = false
+		e.mu.Unlock()
+	}()
+
+	var out []TestResult
+	done := 0
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			break
+		}
+		e.mu.RLock()
+		st := e.targets[id]
+		var target config.Target
+		if st != nil {
+			target = st.cfg
+		}
+		e.mu.RUnlock()
+		if st == nil || !target.Enabled {
+			continue
+		}
+
+		e.mu.Lock()
+		st.testing = true
+		st.status.Testing = true
+		e.mu.Unlock()
+
+		if target.Mode == "tunnel" {
+			e.mu.Lock()
+			e.progress.TargetID = target.ID
+			e.progress.TargetName = target.Name
+			e.progress.StrategyID = "tunnel"
+			e.progress.StrategyName = "tunnel"
+			e.mu.Unlock()
+			results := e.tunnelProber.ProbeTargets(ctx, []config.Target{target})
+			tr := TestResult{StrategyID: "tunnel", Name: "Tunnel", Results: results, OK: probe.AllOK(results), Score: score(results)}
+			e.appendTest(st, tr)
+			out = append(out, tr)
+			done++
+			e.mu.Lock()
+			e.progress.Done = done
+			e.mu.Unlock()
+		} else {
+			var bestStrategy *strategy.Strategy
+			var bestTest TestResult
+			for _, s := range e.catalog {
+				if ctx.Err() != nil {
+					break
+				}
+				e.mu.Lock()
+				e.progress.TargetID = target.ID
+				e.progress.TargetName = target.Name
+				e.progress.StrategyID = s.ID
+				e.progress.StrategyName = s.Name
+				e.mu.Unlock()
+				tr := e.tryStrategy(ctx, st, s)
+				e.appendTest(st, tr)
+				out = append(out, tr)
+				done++
+				e.mu.Lock()
+				e.progress.Done = done
+				e.mu.Unlock()
+				if tr.OK && (bestStrategy == nil || tr.Score > bestTest.Score) {
+					cp := s
+					bestStrategy = &cp
+					bestTest = tr
+				}
+			}
+			if bestStrategy != nil {
+				if err := e.activateTarget(st, *bestStrategy); err == nil {
+					e.selectStrategy(st, *bestStrategy)
+				}
+			}
+		}
+
+		e.mu.Lock()
+		st.testing = false
+		st.status.Testing = false
+		e.mu.Unlock()
+	}
+
+	if ctx.Err() == nil {
+		e.restoreSelected()
+	}
+	return out
+}
+
+func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
+	e.mu.Lock()
+	if e.testing {
+		e.mu.Unlock()
+		return nil
+	}
+	st := e.targets[id]
+	if st == nil {
+		e.mu.Unlock()
+		return nil
+	}
+	e.testing = true
+	total := len(e.catalog)
+	if st.cfg.Mode == "tunnel" {
+		total = 1
+	}
+	e.progress = TestProgress{Active: true, Total: total, TargetID: id, TargetName: st.cfg.Name, Started: time.Now()}
 	e.mu.Unlock()
 	defer func() {
 		e.mu.Lock()
 		e.testing = false
-		e.status.Testing = false
+		e.progress.Active = false
 		e.mu.Unlock()
 	}()
 
-	out := make([]TestResult, 0, len(e.catalog))
-	for _, s := range e.catalog {
-		if ctx.Err() != nil {
-			break
-		}
-		tr := e.tryStrategy(ctx, s)
-		out = append(out, tr)
-		e.appendTest(tr)
-	}
+	var out []TestResult
+	e.mu.Lock()
+	st.testing = true
+	st.status.Testing = true
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		st.testing = false
+		st.status.Testing = false
+		e.mu.Unlock()
+	}()
 
-	// Restore the selected strategy, if any.
-	e.mu.RLock()
-	selectedID := e.selected
-	e.mu.RUnlock()
-	if selectedID != "" {
-		for _, s := range e.catalog {
-			if s.ID == selectedID {
-				if err := e.activate(s); err == nil {
-					e.mu.Lock()
-					e.status.ProcessRunning = true
-					e.mu.Unlock()
-				}
+	if st.cfg.Mode == "tunnel" {
+		results := e.tunnelProber.ProbeTargets(ctx, []config.Target{st.cfg})
+		tr := TestResult{StrategyID: "tunnel", Name: "Tunnel", Results: results, OK: probe.AllOK(results), Score: score(results)}
+		e.appendTest(st, tr)
+		out = append(out, tr)
+	} else {
+		var bestStrategy *strategy.Strategy
+		var bestTest TestResult
+		for i, s := range e.catalog {
+			if ctx.Err() != nil {
 				break
+			}
+			e.mu.Lock()
+			e.progress.StrategyID = s.ID
+			e.progress.StrategyName = s.Name
+			e.progress.Done = i
+			e.mu.Unlock()
+			tr := e.tryStrategy(ctx, st, s)
+			e.appendTest(st, tr)
+			out = append(out, tr)
+			if tr.OK && (bestStrategy == nil || tr.Score > bestTest.Score) {
+				cp := s
+				bestStrategy = &cp
+				bestTest = tr
+			}
+		}
+		if bestStrategy != nil {
+			if err := e.activateTarget(st, *bestStrategy); err == nil {
+				e.selectStrategy(st, *bestStrategy)
 			}
 		}
 	}
+	if ctx.Err() == nil {
+		e.restoreSelectedTarget(st)
+	}
 	return out
+}
+
+func (e *Engine) restoreSelected() {
+	e.mu.RLock()
+	ids := append([]string(nil), e.order...)
+	e.mu.RUnlock()
+	for _, id := range ids {
+		e.mu.RLock()
+		st := e.targets[id]
+		e.mu.RUnlock()
+		if st != nil {
+			e.restoreSelectedTarget(st)
+		}
+	}
+}
+
+func (e *Engine) restoreSelectedTarget(st *targetState) {
+	if !st.cfg.Enabled {
+		return
+	}
+	if st.cfg.Mode == "tunnel" {
+		return
+	}
+	s := st.strategy
+	if s == nil {
+		_ = st.manager.Stop()
+		e.mu.Lock()
+		st.status.ProcessRunning = false
+		e.mu.Unlock()
+		return
+	}
+	_ = e.activateTarget(st, *s)
 }
 
 func (e *Engine) SetAutoSwitch(enabled bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.cfg.AutoSwitch = enabled
-	e.status.AutoSwitch = enabled
 }
 
 func (e *Engine) Status() Status {
 	e.mu.RLock()
-	s := e.status
-	if e.current != nil {
-		cur := *e.current
-		s.Current = &cur
+	defer e.mu.RUnlock()
+	s := Status{
+		Running:       e.running,
+		AutoSwitch:    e.cfg.AutoSwitch,
+		StrategyCount: len(e.catalog),
+		WinwsPath:     e.cfg.WinwsPath,
+		TestProgress:  e.progress,
 	}
-	s.Running = e.running
-	s.ProcessRunning = e.winws.Running()
-	s.StrategyCount = len(e.catalog)
-	s.WinwsPath = e.cfg.WinwsPath
-	s.AutoSwitch = e.cfg.AutoSwitch
-	s.SelectedID = e.selected
-	if s.ProcessRunning {
-		s.ProcessStartedAt = e.winws.StartedAt()
+	if e.tunnel != nil {
+		s.Tunnel = e.tunnel.Status()
 	}
-	e.mu.RUnlock()
+	for _, id := range e.order {
+		st := e.targets[id]
+		if st == nil {
+			continue
+		}
+		ts := st.status
+		ts.ProcessRunning = st.manager.Running()
+		ts.Testing = st.testing
+		if st.strategy != nil {
+			ts.StrategyID = st.strategy.ID
+			ts.StrategyName = st.strategy.Name
+		}
+		ts.Domains = append([]string(nil), st.status.Domains...)
+		ts.Results = append([]probe.Result(nil), st.status.Results...)
+		ts.LastTest = append([]TestResult(nil), st.status.LastTest...)
+		s.Targets = append(s.Targets, ts)
+	}
 	return s
 }
 
@@ -380,12 +818,122 @@ func (e *Engine) Catalog() []strategy.Strategy {
 	return out
 }
 
-func (e *Engine) Logs() []string { return e.winws.Logs() }
+func (e *Engine) Logs(targetID string) []string {
+	if targetID != "" {
+		e.mu.RLock()
+		st := e.targets[targetID]
+		e.mu.RUnlock()
+		if st == nil {
+			return nil
+		}
+		return st.manager.Logs()
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	var out []string
+	for _, id := range e.order {
+		st := e.targets[id]
+		if st == nil {
+			continue
+		}
+		lines := st.manager.Logs()
+		for _, line := range lines {
+			out = append(out, "["+id+"] "+line)
+		}
+	}
+	if len(out) > 600 {
+		out = out[len(out)-600:]
+	}
+	return out
+}
 
 func (e *Engine) Config() *config.Config { return e.cfg }
 
+func (e *Engine) AddTarget(t config.Target) config.Target {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	added := e.cfg.AddTarget(t)
+	e.initTargetLocked(added)
+	return added
+}
+
+func (e *Engine) RemoveTarget(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st := e.targets[id]
+	if st == nil {
+		return false
+	}
+	_ = st.manager.Stop()
+	delete(e.targets, id)
+	for i, v := range e.order {
+		if v == id {
+			e.order = append(e.order[:i], e.order[i+1:]...)
+			break
+		}
+	}
+	delete(e.selected, id)
+	ok := e.cfg.RemoveTarget(id)
+	e.saveSelected()
+	return ok
+}
+
+func (e *Engine) TunnelStatus() tunnel.Status { return e.tunnel.Status() }
+
+func (e *Engine) StartTunnel() error { return e.tunnel.Start() }
+
+func (e *Engine) StopTunnel() { e.tunnel.Stop() }
+
+func (e *Engine) SetTunnelConfig(c config.TunnelConfig) {
+	e.mu.Lock()
+	e.cfg.Tunnel = c
+	e.mu.Unlock()
+	e.tunnel.SetConfig(c)
+}
+
+func (e *Engine) PAC() string {
+	e.mu.RLock()
+	var domains []string
+	for _, id := range e.order {
+		st := e.targets[id]
+		if st == nil || !st.cfg.Enabled || st.cfg.Mode != "tunnel" {
+			continue
+		}
+		domains = append(domains, st.cfg.Domains...)
+	}
+	listen := e.cfg.Tunnel.ListenAddr
+	e.mu.RUnlock()
+	return e.tunnel.PACFor(domains, listen)
+}
+
+func (e *Engine) shouldTunnel(host string) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	for _, id := range e.order {
+		st := e.targets[id]
+		if st == nil || !st.cfg.Enabled || st.cfg.Mode != "tunnel" {
+			continue
+		}
+		for _, d := range st.cfg.Domains {
+			if host == d || strings.HasSuffix(host, "."+d) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (e *Engine) findStrategy(id string) (strategy.Strategy, bool) {
+	for _, s := range e.catalog {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return strategy.Strategy{}, false
+}
+
 func (e *Engine) selectedPath() string {
-	return filepath.Join(e.cfg.DataDir, "selected.json")
+	return filepath.Join(e.cfg.DataDir, "strategies.json")
 }
 
 func (e *Engine) loadSelected() {
@@ -394,28 +942,18 @@ func (e *Engine) loadSelected() {
 		return
 	}
 	var v struct {
-		ID string `json:"id"`
+		Strategies map[string]string `json:"strategies"`
 	}
-	if json.Unmarshal(b, &v) != nil || v.ID == "" {
-		return
-	}
-	for _, s := range e.catalog {
-		if s.ID == v.ID {
-			cp := s
-			e.current = &cp
-			e.selected = v.ID
-			e.status.Current = &cp
-			e.status.SelectedID = v.ID
-			return
-		}
+	if json.Unmarshal(b, &v) == nil && v.Strategies != nil {
+		e.selected = v.Strategies
 	}
 }
 
-func (e *Engine) saveSelected(id string) {
+func (e *Engine) saveSelected() {
 	if err := os.MkdirAll(e.cfg.DataDir, 0o755); err != nil {
 		return
 	}
-	b, err := json.MarshalIndent(map[string]string{"id": id}, "", "  ")
+	b, err := json.MarshalIndent(map[string]any{"strategies": e.selected}, "", "  ")
 	if err != nil {
 		return
 	}

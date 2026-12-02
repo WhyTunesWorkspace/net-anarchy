@@ -3,20 +3,23 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 // Config is the on-disk configuration for Net Anarchy.
 type Config struct {
-	ListenAddr string `json:"listen_addr"`
+	SchemaVersion int    `json:"schema_version"`
+	ListenAddr    string `json:"listen_addr"`
 
-	// BinDir contains winws.exe and its support files (WinDivert.dll, lua/, etc.).
+	// BinDir contains winws.exe and its support files (WinDivert.dll, etc.).
 	BinDir string `json:"bin_dir"`
 	// WinwsPath overrides the winws executable path. Empty means <BinDir>/winws.exe.
 	WinwsPath string `json:"winws_path"`
-	// WinwsExtraArgs are appended to every strategy invocation (for example --hostlist=...).
+	// WinwsExtraArgs are appended to every per-service strategy invocation.
 	WinwsExtraArgs []string `json:"winws_extra_args"`
 
 	DataDir string `json:"data_dir"`
@@ -29,20 +32,30 @@ type Config struct {
 	StrategyTimeout int `json:"strategy_timeout_seconds"`
 	StartDelayS     int `json:"start_delay_seconds"`
 
-	Targets []Target `json:"targets"`
+	Targets []Target     `json:"targets"`
+	Tunnel  TunnelConfig `json:"tunnel"`
 }
 
-// Target is a service endpoint used for health checks.
+// Target is a service profile: one test URL, a set of domains and a strategy.
 type Target struct {
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Kind     string `json:"kind"` // http
-	Enabled  bool   `json:"enabled"`
-	Critical bool   `json:"critical"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	URL        string   `json:"url"`
+	Domains    []string `json:"domains"`
+	Enabled    bool     `json:"enabled"`
+	Mode       string   `json:"mode"` // dpi or tunnel
+	StrategyID string   `json:"strategy_id,omitempty"`
+}
+
+type TunnelConfig struct {
+	Enabled    bool   `json:"enabled"`
+	ListenAddr string `json:"listen_addr"`
+	Upstream   string `json:"upstream"`
 }
 
 func Default() *Config {
 	return &Config{
+		SchemaVersion:   2,
 		ListenAddr:      "127.0.0.1:16789",
 		BinDir:          "bin",
 		DataDir:         "data",
@@ -52,18 +65,64 @@ func Default() *Config {
 		FailThreshold:   3,
 		StrategyTimeout: 20,
 		StartDelayS:     3,
-		Targets: []Target{
-			{Name: "YouTube", URL: "https://www.youtube.com/generate_204", Kind: "http", Enabled: true, Critical: true},
-			{Name: "Discord", URL: "https://discord.com/api/v10/gateway", Kind: "http", Enabled: true, Critical: true},
-			{Name: "Telegram", URL: "https://api.telegram.org", Kind: "http", Enabled: true, Critical: true},
-			{Name: "Spotify", URL: "https://api.spotify.com/", Kind: "http", Enabled: true, Critical: false},
-			{Name: "SoundCloud", URL: "https://soundcloud.com/", Kind: "http", Enabled: true, Critical: false},
-			{Name: "Cloudflare", URL: "https://1.1.1.1/cdn-cgi/trace", Kind: "http", Enabled: true, Critical: false},
+		Targets:         DefaultTargets(),
+		Tunnel: TunnelConfig{
+			Enabled:    false,
+			ListenAddr: "127.0.0.1:1080",
+		},
+	}
+}
+
+func DefaultTargets() []Target {
+	return []Target{
+		{
+			ID:      "discord",
+			Name:    "Discord",
+			URL:     "https://discord.com/api/v10/gateway",
+			Enabled: true,
+			Mode:    "dpi",
+			Domains: []string{
+				"discord.com", "discord.gg", "discordapp.com", "discordapp.net",
+				"discord.media", "discordstatus.com", "discord.dev", "discord.new",
+				"discord.gift", "discord.gifts", "discord.co", "discord.store", "dis.gd",
+				"discord-attachments-uploads-prd.storage.googleapis.com",
+			},
+		},
+		{
+			ID:      "youtube",
+			Name:    "YouTube",
+			URL:     "https://www.youtube.com/generate_204",
+			Enabled: true,
+			Mode:    "dpi",
+			Domains: []string{
+				"youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com",
+				"youtube-nocookie.com", "youtubei.googleapis.com", "youtube.googleapis.com",
+				"googleusercontent.com",
+			},
+		},
+		{
+			ID:      "cloudflare",
+			Name:    "Cloudflare",
+			URL:     "https://www.cloudflare.com/cdn-cgi/trace",
+			Enabled: true,
+			Mode:    "dpi",
+			Domains: []string{
+				"cloudflare.com", "cloudflare-dns.com", "cloudflareclient.com",
+				"cloudflareinsights.com", "cloudflarestream.com", "cloudflareapps.com",
+				"cloudflareaccess.com", "cloudflare-ech.com", "cloudflareok.com",
+				"cloudflareportal.com", "cloudflarestatus.com", "cloudflaretest.com",
+				"cloudflarebolt.com", "cloudflarepartners.com", "cloudflarepreview.com",
+				"cloudflareresolve.com", "cloudflaressl.com", "cloudflarestorage.com",
+			},
 		},
 	}
 }
 
 func (c *Config) Normalize() {
+	if c.SchemaVersion < 2 {
+		c.migrateV1()
+	}
+	c.SchemaVersion = 2
 	if c.ListenAddr == "" {
 		c.ListenAddr = "127.0.0.1:16789"
 	}
@@ -89,8 +148,85 @@ func (c *Config) Normalize() {
 		c.StartDelayS = 3
 	}
 	if len(c.Targets) == 0 {
-		c.Targets = Default().Targets
+		c.Targets = DefaultTargets()
 	}
+	if c.Tunnel.ListenAddr == "" {
+		c.Tunnel.ListenAddr = "127.0.0.1:1080"
+	}
+
+	used := map[string]int{}
+	for i := range c.Targets {
+		t := &c.Targets[i]
+		if t.Mode == "" {
+			t.Mode = "dpi"
+		}
+		if len(t.Domains) == 0 && t.URL != "" {
+			t.Domains = DomainsFromURL(t.URL)
+		}
+		t.Domains = normalizeDomains(t.Domains)
+		if t.Name == "" {
+			if len(t.Domains) > 0 {
+				t.Name = t.Domains[0]
+			} else {
+				t.Name = "Service"
+			}
+		}
+		if t.URL == "" && len(t.Domains) > 0 {
+			t.URL = "https://" + t.Domains[0] + "/"
+		}
+		base := t.ID
+		if base == "" {
+			base = slug(t.Name)
+		}
+		if base == "" {
+			base = "service"
+		}
+		used[base]++
+		if used[base] > 1 {
+			t.ID = fmt.Sprintf("%s-%d", base, used[base])
+		} else {
+			t.ID = base
+		}
+	}
+}
+
+func (c *Config) migrateV1() {
+	removed := []string{"spotify.com", "soundcloud.com", "telegram.org"}
+	defaults := map[string]Target{}
+	for _, t := range DefaultTargets() {
+		defaults[strings.ToLower(t.Name)] = t
+	}
+	var kept []Target
+	for _, t := range c.Targets {
+		hay := strings.ToLower(t.Name + " " + t.URL)
+		drop := false
+		for _, r := range removed {
+			if strings.Contains(hay, r) {
+				drop = true
+				break
+			}
+		}
+		if drop {
+			continue
+		}
+		if d, ok := defaults[strings.ToLower(t.Name)]; ok {
+			kept = append(kept, d)
+			continue
+		}
+		kept = append(kept, t)
+	}
+	c.Targets = kept
+
+	// Old global hostlist/ipset flags no longer apply: each service now gets
+	// its own generated hostlist.
+	var extra []string
+	for _, a := range c.WinwsExtraArgs {
+		if strings.HasPrefix(a, "--hostlist") || strings.HasPrefix(a, "--ipset") {
+			continue
+		}
+		extra = append(extra, a)
+	}
+	c.WinwsExtraArgs = extra
 }
 
 // Resolve makes relative paths absolute against baseDir (usually the directory
@@ -124,6 +260,59 @@ func (c *Config) ProbeTimeout() time.Duration {
 	return time.Duration(c.StrategyTimeout) * time.Second
 }
 
+func (c *Config) TargetByID(id string) (Target, bool) {
+	for _, t := range c.Targets {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return Target{}, false
+}
+
+func (c *Config) AddTarget(t Target) Target {
+	t.ID = slug(t.ID)
+	if t.ID == "" {
+		t.ID = slug(t.Name)
+	}
+	if t.ID == "" {
+		t.ID = "service"
+	}
+	base := t.ID
+	n := 1
+	for {
+		exists := false
+		for _, existing := range c.Targets {
+			if existing.ID == t.ID {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			break
+		}
+		n++
+		t.ID = fmt.Sprintf("%s-%d", base, n)
+	}
+	c.Targets = append(c.Targets, t)
+	c.Normalize()
+	for _, existing := range c.Targets {
+		if existing.ID == t.ID {
+			return existing
+		}
+	}
+	return t
+}
+
+func (c *Config) RemoveTarget(id string) bool {
+	for i, t := range c.Targets {
+		if t.ID == id {
+			c.Targets = append(c.Targets[:i], c.Targets[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
 func Load(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -144,7 +333,11 @@ func Load(path string) (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
 	}
+	needsMigrate := c.SchemaVersion < 2
 	c.Normalize()
+	if needsMigrate {
+		_ = c.Save(path)
+	}
 	if abs, err := filepath.Abs(path); err == nil {
 		c.Resolve(filepath.Dir(abs))
 	}
@@ -164,4 +357,101 @@ func (c *Config) Save(path string) error {
 	}
 	b = append(b, '\n')
 	return os.WriteFile(path, b, 0o644)
+}
+
+// SaveRelative writes a copy of the config with paths inside the config
+// directory converted back to relative form.
+func (c *Config) SaveRelative(path string) error {
+	cp := *c
+	base := filepath.Dir(path)
+	cp.BinDir = relativize(base, c.BinDir)
+	cp.DataDir = relativize(base, c.DataDir)
+	cp.WinwsPath = relativize(base, c.WinwsPath)
+	return cp.Save(path)
+}
+
+func relativize(base, p string) string {
+	if p == "" || !filepath.IsAbs(p) {
+		return p
+	}
+	rel, err := filepath.Rel(base, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return p
+	}
+	return rel
+}
+
+func DomainsFromURL(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return nil
+	}
+	out := []string{host}
+	if strings.HasPrefix(host, "www.") {
+		out = append(out, strings.TrimPrefix(host, "www."))
+	}
+	return normalizeDomains(out)
+}
+
+func NormalizeDomain(s string) string {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil {
+			s = u.Hostname()
+		}
+	} else if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimPrefix(s, "*.")
+	s = strings.TrimPrefix(s, ".")
+	s = strings.TrimSuffix(s, ".")
+	return s
+}
+
+func normalizeDomains(in []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		for _, part := range strings.FieldsFunc(raw, func(r rune) bool {
+			return r == ',' || r == ';' || r == '\n' || r == '\r' || r == ' ' || r == '\t'
+		}) {
+			d := NormalizeDomain(part)
+			if d == "" || seen[d] {
+				continue
+			}
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func slug(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	lastDash := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			lastDash = false
+		} else if !lastDash {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	return strings.Trim(b.String(), "-")
 }

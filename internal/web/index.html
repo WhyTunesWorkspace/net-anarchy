@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Net Anarchy — обход блокировок</title>
+<title>Net Anarchy — панель управления</title>
 <style>
   :root {
     --bg: #0b1020;
@@ -25,143 +25,236 @@
     color: var(--text);
     min-height: 100vh;
   }
-  header {
-    padding: 28px 32px 18px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+  header { padding: 24px 28px 0; max-width: 1320px; margin: 0 auto; }
+  .brand { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 25px; letter-spacing: .4px; }
   h1 span { color: var(--green); }
-  .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
-  main { padding: 0 32px 40px; max-width: 1280px; margin: 0 auto; }
-  .grid { display: grid; gap: 16px; }
-  .cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  main { padding: 0 28px 40px; max-width: 1320px; margin: 0 auto; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .tab {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; font-size: 13px;
+  }
+  .tab:hover { color: var(--text); background: var(--panel); }
+  .tab.active { color: var(--text); background: var(--panel); border-color: var(--border); }
+  .page { display: none; }
+  .page.active { display: block; }
+  .grid { display: grid; gap: 14px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
   .card {
     background: linear-gradient(180deg, var(--panel), var(--panel2));
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 16px 18px;
+    border: 1px solid var(--border); border-radius: 13px; padding: 15px 17px;
   }
-  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
-  .card .value { font-size: 20px; margin-top: 8px; font-weight: 600; word-break: break-word; }
+  .card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; }
+  .card .value { font-size: 18px; margin-top: 7px; font-weight: 600; word-break: break-word; }
   .ok { color: var(--green); }
   .bad { color: var(--red); }
   .warn { color: var(--yellow); }
+  .muted { color: var(--muted); }
   .panel {
-    margin-top: 16px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 18px;
+    margin-top: 14px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 13px; padding: 16px;
   }
   .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  .panel-head h2 { margin: 0; font-size: 17px; }
+  .panel-head h2 { margin: 0; font-size: 16px; }
   button {
-    background: var(--blue);
-    color: #061024;
-    border: 0;
-    border-radius: 9px;
-    padding: 9px 14px;
-    font-weight: 700;
-    cursor: pointer;
-    font-size: 13px;
+    background: var(--blue); color: #061024; border: 0; border-radius: 8px;
+    padding: 8px 12px; font-weight: 700; cursor: pointer; font-size: 12.5px;
   }
   button:hover { filter: brightness(1.08); }
   button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
   button.danger { background: var(--red); color: #24060b; }
+  button.small { padding: 6px 9px; font-size: 11.5px; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 9px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
   tr:last-child td { border-bottom: 0; }
-  .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; border: 1px solid var(--border); color: var(--muted); }
   .pill.good { color: var(--green); border-color: rgba(45,212,167,.4); background: rgba(45,212,167,.08); }
   .pill.bad { color: var(--red); border-color: rgba(255,107,129,.4); background: rgba(255,107,129,.08); }
-  .muted { color: var(--muted); }
-  .logs {
-    background: #070b16;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px;
-    max-height: 280px;
-    overflow: auto;
-    font-family: Consolas, "Cascadia Mono", monospace;
-    font-size: 12px;
-    line-height: 1.55;
-    white-space: pre-wrap;
+  .pill.warn { color: var(--yellow); border-color: rgba(255,200,87,.4); background: rgba(255,200,87,.08); }
+  .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+  .switch { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; }
+  input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--green); }
+  input[type=text], input[type=url], textarea, select {
+    width: 100%; background: #070b16; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 12.5px;
   }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .switch { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); }
+  textarea { min-height: 64px; resize: vertical; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .field label { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 5px; }
+  .progress-wrap { margin-top: 14px; }
+  .progress-head { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; margin-bottom: 7px; flex-wrap: wrap; }
+  .bar { height: 9px; background: #070b16; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--green)); transition: width .35s; }
+  .logs {
+    background: #070b16; border: 1px solid var(--border); border-radius: 9px; padding: 11px;
+    max-height: 480px; overflow: auto; font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px; line-height: 1.5; white-space: pre-wrap;
+  }
   .toast {
-    position: fixed; right: 22px; bottom: 22px; background: var(--panel2);
-    border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px;
-    max-width: 420px; font-size: 13px; opacity: 0; transform: translateY(10px);
-    transition: .2s; pointer-events: none;
+    position: fixed; right: 20px; bottom: 20px; background: var(--panel2);
+    border: 1px solid var(--border); border-radius: 9px; padding: 11px 14px;
+    max-width: 420px; font-size: 12.5px; opacity: 0; transform: translateY(8px);
+    transition: .2s; pointer-events: none; z-index: 20;
   }
   .toast.show { opacity: 1; transform: translateY(0); }
   .toast.error { border-color: rgba(255,107,129,.5); color: var(--red); }
-  @media (max-width: 640px) { header, main { padding-left: 16px; padding-right: 16px; } }
+  .hidden { display: none !important; }
+  .domain-list { color: var(--muted); font-size: 11px; line-height: 1.45; }
+  .actions { display: flex; gap: 5px; flex-wrap: wrap; }
+  .empty { color: var(--muted); padding: 14px 4px; }
+  @media (max-width: 640px) { header, main { padding-left: 14px; padding-right: 14px; } }
 </style>
 </head>
 <body>
 <header>
-  <div>
-    <h1>Net <span>Anarchy</span></h1>
-    <div class="sub">Автоподбор и авто-переключение стратегий winws · локальная панель</div>
+  <div class="brand">
+    <div>
+      <h1>Net <span>Anarchy</span></h1>
+      <div class="sub">Разные стратегии для разных сервисов · параллельно · локальная панель</div>
+    </div>
+    <div class="row">
+      <span class="pill" id="appState">загрузка…</span>
+      <button class="secondary" onclick="refreshAll()">Обновить</button>
+    </div>
   </div>
-  <div class="row">
-    <button class="secondary" onclick="refreshAll()">Обновить</button>
-    <button class="secondary" onclick="testAll()" id="testBtn">Тест всех стратегий</button>
-    <button class="danger" onclick="stopStrategy()" id="stopBtn">Остановить winws</button>
-  </div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="overview" onclick="showTab('overview')">Обзор</button>
+    <button class="tab" data-tab="services" onclick="showTab('services')">Сервисы</button>
+    <button class="tab" data-tab="tests" onclick="showTab('tests')">Тест</button>
+    <button class="tab" data-tab="tunnel" onclick="showTab('tunnel')">Туннель</button>
+    <button class="tab" data-tab="logs" onclick="showTab('logs')">Логи</button>
+  </nav>
 </header>
 
 <main>
-  <section class="grid cards" id="cards">
-    <div class="card"><div class="label">Процесс winws</div><div class="value" id="proc">—</div></div>
-    <div class="card"><div class="label">Текущая стратегия</div><div class="value" id="current">—</div></div>
-    <div class="card"><div class="label">Последняя проверка</div><div class="value" id="lastCheck">—</div></div>
-    <div class="card"><div class="label">Серия ошибок</div><div class="value" id="streak">—</div></div>
-    <div class="card"><div class="label">Авто-переключение</div><div class="value" id="autoState">—</div></div>
+  <div id="progress" class="progress-wrap hidden">
+    <div class="progress-head">
+      <span id="progressText">—</span>
+      <span id="progressCount"></span>
+    </div>
+    <div class="bar"><div id="progressBar"></div></div>
+  </div>
+
+  <!-- Overview -->
+  <section class="page active" id="page-overview">
+    <div class="grid cards">
+      <div class="card"><div class="label">Запущено сервисов</div><div class="value" id="runningCount">—</div></div>
+      <div class="card"><div class="label">Стратегий в каталоге</div><div class="value" id="strategyCount">—</div></div>
+      <div class="card"><div class="label">Авто-переключение</div><div class="value" id="autoState">—</div></div>
+      <div class="card"><div class="label">Туннель</div><div class="value" id="tunnelState">—</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Сервисы</h2>
+        <div class="row">
+          <label class="switch"><input type="checkbox" id="autoSwitch" onchange="setAutoSwitch(this.checked)"> авто-переключение</label>
+          <button onclick="testAll()" id="testAllBtn">Подобрать для всех</button>
+          <button class="danger" onclick="stopAll()">Остановить всё</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Сервис</th><th>Режим</th><th>Стратегия</th><th>Состояние</th><th></th></tr></thead>
+        <tbody id="overviewTargets"><tr><td colspan="5" class="empty">Нет сервисов</td></tr></tbody>
+      </table>
+    </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-head">
-      <h2>Проверка сервисов</h2>
-      <div class="switch">
-        <input type="checkbox" id="autoSwitch" onchange="setAutoSwitch(this.checked)">
-        <label for="autoSwitch">Авто-переключение при сбоях</label>
+  <!-- Services -->
+  <section class="page" id="page-services">
+    <div class="panel">
+      <div class="panel-head"><h2>Добавить сервис</h2><span class="muted">URL или домены; поддомены подхватываются автоматически</span></div>
+      <div class="form-grid">
+        <div class="field"><label>Название</label><input type="text" id="addName" placeholder="Например, Reddit"></div>
+        <div class="field"><label>URL для проверки</label><input type="url" id="addURL" placeholder="https://www.reddit.com/"></div>
+        <div class="field"><label>Домены (через запятую или строку)</label><textarea id="addDomains" placeholder="reddit.com, redd.it"></textarea></div>
+        <div class="field"><label>Режим</label><select id="addMode"><option value="dpi">DPI (winws)</option><option value="tunnel">Туннель (SOCKS5)</option></select></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="addTarget()">Добавить сервис</button>
       </div>
     </div>
-    <table>
-      <thead><tr><th>Сервис</th><th>Статус</th><th>HTTP</th><th>Задержка</th><th>Ошибка</th></tr></thead>
-      <tbody id="targets"><tr><td colspan="5" class="muted">Нет данных</td></tr></tbody>
-    </table>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Профили сервисов</h2><span class="muted" id="serviceCount"></span></div>
+      <table>
+        <thead><tr><th>Сервис</th><th>Домены</th><th>Режим</th><th>Стратегия</th><th>Состояние</th><th></th></tr></thead>
+        <tbody id="serviceTargets"><tr><td colspan="6" class="empty">Нет сервисов</td></tr></tbody>
+      </table>
+    </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><h2>Стратегии</h2><span class="muted" id="catalogCount"></span></div>
-    <table>
-      <thead><tr><th>ID</th><th>Название</th><th>Теги</th><th></th></tr></thead>
-      <tbody id="strategies"><tr><td colspan="4" class="muted">Загрузка…</td></tr></tbody>
-    </table>
+  <!-- Tests -->
+  <section class="page" id="page-tests">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Подбор стратегий</h2>
+        <div class="row">
+          <button onclick="testAll()" id="testAllBtn2">Тест всех сервисов</button>
+          <button class="secondary" onclick="stopAll()">Остановить всё</button>
+        </div>
+      </div>
+      <div class="muted" id="testHint">Нажмите «Тест всех сервисов» или «Подобрать» у конкретного сервиса. Прогресс и результаты обновляются автоматически.</div>
+      <div class="progress-wrap">
+        <div class="progress-head"><span id="testCurrent">—</span><span id="testCounter"></span></div>
+        <div class="bar"><div id="testBar"></div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Результаты</h2><span class="muted" id="testState"></span></div>
+      <table>
+        <thead><tr><th>Сервис</th><th>Стратегия</th><th>Результат</th><th>Оценка</th><th>Время</th><th>Детали</th></tr></thead>
+        <tbody id="testResults"><tr><td colspan="6" class="empty">Тест ещё не запускался</td></tr></tbody>
+      </table>
+    </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><h2>Результаты последнего теста</h2><span class="muted" id="testState"></span></div>
-    <table>
-      <thead><tr><th>Стратегия</th><th>Результат</th><th>Оценка</th><th>Время</th><th>Детали</th></tr></thead>
-      <tbody id="tests"><tr><td colspan="5" class="muted">Тест ещё не запускался</td></tr></tbody>
-    </table>
+  <!-- Tunnel -->
+  <section class="page" id="page-tunnel">
+    <div class="panel">
+      <div class="panel-head"><h2>Локальный SOCKS5-туннель</h2><span class="pill" id="tunnelPill">—</span></div>
+      <p class="muted">Для сервисов, которые нельзя стабилизировать DPI. Укажите upstream SOCKS5 или HTTP CONNECT прокси. PAC-файл направляет в туннель только домены сервисов с режимом «Туннель».</p>
+      <div class="form-grid">
+        <div class="field"><label>Включить туннель</label><label class="switch"><input type="checkbox" id="tunnelEnabled"> слушать локально</label></div>
+        <div class="field"><label>Listen address</label><input type="text" id="tunnelListen" placeholder="127.0.0.1:1080"></div>
+        <div class="field"><label>Upstream proxy</label><input type="text" id="tunnelUpstream" placeholder="socks5://user:pass@host:1080 или http://host:8080"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="saveTunnel()">Сохранить и применить</button>
+        <button class="secondary" onclick="copyPAC()">Скопировать PAC URL</button>
+        <a class="pill" id="pacLink" href="/proxy.pac" target="_blank" rel="noreferrer">/proxy.pac</a>
+      </div>
+      <div class="muted" id="tunnelError" style="margin-top:10px"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Как использовать</h2></div>
+      <ol class="muted" style="line-height:1.8; margin:0; padding-left:20px">
+        <li>Добавьте сервис с режимом «Туннель» и его домены.</li>
+        <li>Укажите upstream-прокси и включите туннель.</li>
+        <li>В браузере или системе укажите PAC URL: <code>http://127.0.0.1:16789/proxy.pac</code>.</li>
+        <li>Для приложений без PAC используйте локальный SOCKS5: <code>127.0.0.1:1080</code>.</li>
+      </ol>
+    </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><h2>Логи winws</h2><span class="muted">последние 600 строк</span></div>
-    <div class="logs" id="logs">—</div>
+  <!-- Logs -->
+  <section class="page" id="page-logs">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Логи winws</h2>
+        <div class="row">
+          <select id="logTarget" onchange="loadLogs()" style="width:auto;min-width:200px"><option value="">Все сервисы</option></select>
+          <button class="secondary" onclick="loadLogs()">Обновить</button>
+        </div>
+      </div>
+      <div class="logs" id="logs">—</div>
+    </div>
   </section>
 </main>
 
@@ -170,6 +263,13 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let catalog = [];
+let status = null;
+let tunnelConfig = null;
+let activeTab = "overview";
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 
 function toast(msg, isError) {
   const el = $("toast");
@@ -186,99 +286,236 @@ async function api(path, opts) {
   return data;
 }
 
+function showTab(name) {
+  activeTab = name;
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  $("page-" + name).classList.add("active");
+  if (name === "logs") loadLogs();
+}
+
 function fmtTime(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
   return isNaN(d) ? "—" : d.toLocaleTimeString("ru-RU");
 }
 
+function targetById(id) {
+  return (status?.targets || []).find(t => t.id === id);
+}
+
 function renderStatus(st) {
-  $("proc").textContent = st.process_running ? "работает" : "остановлен";
-  $("proc").className = "value " + (st.process_running ? "ok" : "bad");
-  $("current").textContent = st.current ? st.current.name : (st.selected_id || "не выбрана");
-  $("lastCheck").textContent = fmtTime(st.last_check);
-  $("streak").textContent = st.failing_streak || 0;
-  $("streak").className = "value " + ((st.failing_streak || 0) > 0 ? "warn" : "ok");
+  status = st;
+  const targets = st.targets || [];
+  const running = targets.filter(t => t.process_running).length;
+  $("appState").textContent = st.test_progress?.active ? "тест выполняется" : (running ? "работает" : "ожидает");
+  $("appState").className = "pill " + (st.test_progress?.active ? "warn" : (running ? "good" : ""));
+
+  $("runningCount").textContent = running + " / " + targets.length;
+  $("runningCount").className = "value " + (running ? "ok" : "warn");
+  $("strategyCount").textContent = st.strategy_count ?? "—";
   $("autoState").textContent = st.auto_switch ? "включено" : "выключено";
   $("autoState").className = "value " + (st.auto_switch ? "ok" : "warn");
   $("autoSwitch").checked = !!st.auto_switch;
-  $("testState").textContent = st.testing ? "тест выполняется…" : "";
-  $("testBtn").disabled = !!st.testing;
-  $("stopBtn").disabled = !st.process_running;
+  const t = st.tunnel || {};
+  $("tunnelState").textContent = t.running ? "работает" : "выключен";
+  $("tunnelState").className = "value " + (t.running ? "ok" : "warn");
+  $("tunnelPill").textContent = t.running ? "работает" : "выключен";
+  $("tunnelPill").className = "pill " + (t.running ? "good" : "bad");
+  $("tunnelError").textContent = t.last_error || "";
+  if (t.listen_addr) $("tunnelListen").value = t.listen_addr;
+  if (t.upstream) $("tunnelUpstream").value = t.upstream;
+  $("tunnelEnabled").checked = !!(t.running || t.enabled);
 
-  const rows = (st.results || []).map(r => `
-    <tr>
-      <td>${esc(r.name)}</td>
-      <td><span class="pill ${r.ok ? "good" : "bad"}">${r.ok ? "OK" : "FAIL"}</span></td>
-      <td>${r.status || "—"}</td>
-      <td>${r.latency_ms != null ? r.latency_ms + " ms" : "—"}</td>
-      <td class="muted">${esc(r.error || "")}</td>
-    </tr>`).join("");
-  $("targets").innerHTML = rows || '<tr><td colspan="5" class="muted">Нет данных</td></tr>';
-
-  const tests = (st.last_test || []).slice().reverse().map(t => `
-    <tr>
-      <td>${esc(t.name)}<div class="muted">${esc(t.strategy_id)}</div></td>
-      <td><span class="pill ${t.ok ? "good" : "bad"}">${t.ok ? "OK" : "FAIL"}</span></td>
-      <td>${t.score}</td>
-      <td>${t.duration_ms} ms</td>
-      <td class="muted">${esc(t.error || (t.results || []).filter(r => !r.ok).map(r => r.name).join(", "))}</td>
-    </tr>`).join("");
-  $("tests").innerHTML = tests || '<tr><td colspan="5" class="muted">Тест ещё не запускался</td></tr>';
+  renderProgress(st.test_progress);
+  renderTargets(targets);
+  renderTests(targets);
+  renderLogTargets(targets);
 }
 
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderProgress(p) {
+  p = p || {};
+  const active = !!p.active;
+  $("progress").classList.toggle("hidden", !active);
+  $("testHint").classList.toggle("hidden", active);
+  $("testAllBtn").disabled = active;
+  $("testAllBtn2").disabled = active;
+  if (!active) {
+    $("testState").textContent = "";
+    return;
+  }
+  const total = p.total || 0;
+  const done = p.done || 0;
+  const pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0;
+  $("progressText").textContent = "Тест: " + (p.target_name || "—") + " → " + (p.strategy_name || "—");
+  $("progressCount").textContent = done + " / " + total;
+  $("progressBar").style.width = pct + "%";
+  $("testCurrent").textContent = "Сейчас: " + (p.target_name || "—") + " → " + (p.strategy_name || "—");
+  $("testCounter").textContent = done + " / " + total + " (" + pct + "%)";
+  $("testBar").style.width = pct + "%";
+  $("testState").textContent = "тест выполняется…";
+}
+
+function renderTargets(targets) {
+  const overview = targets.map(t => `
+    <tr>
+      <td><b>${esc(t.name)}</b><div class="muted">${esc(t.url)}</div></td>
+      <td><span class="pill">${esc(t.mode || "dpi")}</span></td>
+      <td>${esc(t.strategy_name || t.strategy_id || "—")}</td>
+      <td>${targetStatePill(t)}<div class="muted">${esc(t.last_error || "")}</div></td>
+      <td class="actions">
+        <button class="small" onclick="startTarget('${esc(t.id)}')">Запустить</button>
+        <button class="small secondary" onclick="testTarget('${esc(t.id)}')">Подобрать</button>
+        <button class="small danger" onclick="stopTarget('${esc(t.id)}')">Стоп</button>
+      </td>
+    </tr>`).join("");
+  $("overviewTargets").innerHTML = overview || '<tr><td colspan="5" class="empty">Нет сервисов</td></tr>';
+  $("serviceCount").textContent = targets.length + " профилей";
+
+  const services = targets.map(t => `
+    <tr>
+      <td><b>${esc(t.name)}</b><div class="muted">${esc(t.url)}</div></td>
+      <td class="domain-list">${(t.domains || []).map(esc).join("<br>") || "—"}</td>
+      <td><span class="pill">${esc(t.mode || "dpi")}</span></td>
+      <td>${esc(t.strategy_name || t.strategy_id || "—")}</td>
+      <td>${targetStatePill(t)}<div class="muted">${esc(t.last_error || "")}</div></td>
+      <td class="actions">
+        <button class="small" onclick="startTarget('${esc(t.id)}')">Запустить</button>
+        <button class="small secondary" onclick="testTarget('${esc(t.id)}')">Подобрать</button>
+        <button class="small danger" onclick="stopTarget('${esc(t.id)}')">Стоп</button>
+        <button class="small secondary" onclick="deleteTarget('${esc(t.id)}')">Удалить</button>
+      </td>
+    </tr>`).join("");
+  $("serviceTargets").innerHTML = services || '<tr><td colspan="6" class="empty">Нет сервисов</td></tr>';
+}
+
+function targetStatePill(t) {
+  if (t.testing) return '<span class="pill warn">тест</span>';
+  if (t.mode === "tunnel") return '<span class="pill">туннель</span>';
+  if (t.process_running) return '<span class="pill good">работает</span>';
+  return '<span class="pill bad">остановлен</span>';
+}
+
+function renderTests(targets) {
+  const rows = [];
+  for (const t of targets) {
+    for (const tr of (t.last_test || [])) {
+      rows.push({target: t.name, ...tr});
+    }
+  }
+  rows.sort((a, b) => (b.duration_ms || 0) - (a.duration_ms || 0));
+  $("testResults").innerHTML = rows.slice(0, 80).map(r => `
+    <tr>
+      <td>${esc(r.target)}</td>
+      <td>${esc(r.name)}<div class="muted">${esc(r.strategy_id)}</div></td>
+      <td><span class="pill ${r.ok ? "good" : "bad"}">${r.ok ? "OK" : "FAIL"}</span></td>
+      <td>${r.score ?? "—"}</td>
+      <td>${r.duration_ms ?? "—"} ms</td>
+      <td class="muted">${esc(r.error || (r.results || []).filter(x => !x.ok).map(x => x.name + ": " + (x.error || "fail")).join("; "))}</td>
+    </tr>`).join("") || '<tr><td colspan="6" class="empty">Тест ещё не запускался</td></tr>';
+}
+
+function renderLogTargets(targets) {
+  const sel = $("logTarget");
+  const current = sel.value;
+  const opts = ['<option value="">Все сервисы</option>'].concat(
+    targets.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`)
+  ).join("");
+  sel.innerHTML = opts;
+  sel.value = current;
 }
 
 async function loadCatalog() {
   const data = await api("/api/catalog");
   catalog = data.strategies || [];
-  $("catalogCount").textContent = catalog.length + " стратегий";
-  $("strategies").innerHTML = catalog.map(s => `
-    <tr>
-      <td><code>${esc(s.id)}</code></td>
-      <td>${esc(s.name)}<div class="muted">${esc(s.description)}</div></td>
-      <td>${(s.tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join(" ")}</td>
-      <td><button onclick="startStrategy('${esc(s.id)}')">Запустить</button></td>
-    </tr>`).join("") || '<tr><td colspan="4" class="muted">Каталог пуст</td></tr>';
 }
 
 async function loadStatus() {
-  try { renderStatus(await api("/api/status")); } catch (e) { toast(e.message, true); }
+  try { renderStatus(await api("/api/status")); }
+  catch (e) { toast(e.message, true); }
 }
 
 async function loadLogs() {
+  if (activeTab !== "logs") return;
   try {
-    const data = await api("/api/logs");
-    const lines = data.lines || [];
+    const target = $("logTarget").value;
+    const data = await api("/api/logs" + (target ? "?target_id=" + encodeURIComponent(target) : ""));
     const el = $("logs");
     const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+    const lines = data.lines || [];
     el.textContent = lines.length ? lines.join("\n") : "—";
     if (atBottom) el.scrollTop = el.scrollHeight;
   } catch (e) { /* ignore */ }
 }
 
-async function startStrategy(id) {
+async function refreshAll() {
+  await Promise.allSettled([loadStatus(), loadLogs()]);
+}
+
+async function startTarget(id, strategyId) {
   try {
-    await api("/api/start", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id})});
-    toast("Стратегия запущена: " + id);
-    await refreshAll();
+    await api("/api/start", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({target_id:id, strategy_id:strategyId || ""})});
+    toast("Запущено: " + id);
+    await loadStatus();
   } catch (e) { toast(e.message, true); }
 }
 
-async function stopStrategy() {
+async function stopTarget(id) {
   try {
-    await api("/api/stop", {method:"POST"});
-    toast("winws остановлен");
-    await refreshAll();
+    await api("/api/stop", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({target_id:id})});
+    toast("Остановлено: " + id);
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function stopAll() {
+  try {
+    await api("/api/stop", {method:"POST", headers:{"Content-Type":"application/json"}, body: "{}"});
+    toast("Все процессы остановлены");
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function testTarget(id) {
+  try {
+    await api("/api/test", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({target_id:id})});
+    showTab("tests");
+    toast("Подбор запущен для " + id);
+    await loadStatus();
   } catch (e) { toast(e.message, true); }
 }
 
 async function testAll() {
   try {
-    await api("/api/test", {method:"POST"});
-    toast("Тест запущен — это может занять несколько минут");
+    await api("/api/test", {method:"POST", headers:{"Content-Type":"application/json"}, body: "{}"});
+    showTab("tests");
+    toast("Подбор запущен для всех сервисов");
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function addTarget() {
+  try {
+    const domains = $("addDomains").value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+    const body = {
+      name: $("addName").value.trim(),
+      url: $("addURL").value.trim(),
+      domains,
+      mode: $("addMode").value
+    };
+    if (!body.url && domains.length === 0) throw new Error("Укажите URL или домены");
+    await api("/api/targets", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    $("addName").value = ""; $("addURL").value = ""; $("addDomains").value = "";
+    toast("Сервис добавлен");
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function deleteTarget(id) {
+  if (!confirm("Удалить сервис " + id + "?")) return;
+  try {
+    await api("/api/targets/" + encodeURIComponent(id), {method:"DELETE"});
+    toast("Удалено: " + id);
     await loadStatus();
   } catch (e) { toast(e.message, true); }
 }
@@ -286,19 +523,31 @@ async function testAll() {
 async function setAutoSwitch(enabled) {
   try {
     await api("/api/autoswitch", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({enabled})});
-    toast("Авто-переключение " + (enabled ? "включено" : "выключено"));
     await loadStatus();
   } catch (e) { toast(e.message, true); }
 }
 
-async function refreshAll() {
-  await Promise.allSettled([loadStatus(), loadLogs()]);
+async function saveTunnel() {
+  try {
+    await api("/api/tunnel", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({
+      enabled: $("tunnelEnabled").checked,
+      listen_addr: $("tunnelListen").value.trim(),
+      upstream: $("tunnelUpstream").value.trim()
+    })});
+    toast("Настройки туннеля применены");
+    await loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+function copyPAC() {
+  const url = location.origin + "/proxy.pac";
+  navigator.clipboard?.writeText(url).then(() => toast("PAC URL скопирован"), () => toast(url));
 }
 
 loadCatalog().catch(e => toast(e.message, true));
 refreshAll();
-setInterval(loadStatus, 3000);
-setInterval(loadLogs, 4000);
+setInterval(loadStatus, 2000);
+setInterval(loadLogs, 3000);
 </script>
 </body>
 </html>

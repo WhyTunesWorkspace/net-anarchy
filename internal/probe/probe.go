@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"time"
 
@@ -15,21 +16,38 @@ type Result struct {
 	Status    int    `json:"status,omitempty"`
 	LatencyMS int64  `json:"latency_ms"`
 	Error     string `json:"error,omitempty"`
-	Critical  bool   `json:"critical"`
 }
 
 type Prober struct {
 	client *http.Client
 }
 
+type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
 func New(cfg *config.Config) *Prober {
+	return NewWithDialer(cfg, nil)
+}
+
+func NewWithDialer(cfg *config.Config, dial DialFunc) *Prober {
 	timeout := time.Duration(cfg.StrategyTimeout) * time.Second
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}
+	transport := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       30 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: timeout,
+	}
+	if dial != nil {
+		transport.Proxy = nil
+		transport.DialContext = dial
+	}
 	return &Prober{
 		client: &http.Client{
-			Timeout: timeout,
+			Timeout:   timeout,
+			Transport: transport,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
 					return http.ErrUseLastResponse
@@ -38,12 +56,6 @@ func New(cfg *config.Config) *Prober {
 			},
 		},
 	}
-}
-
-func (p *Prober) ProbeAll(ctx context.Context) []Result {
-	// ProbeAll in engine passes cfg targets through engine; keep signature simple here.
-	// This overload is not used; see ProbeTargets.
-	return nil
 }
 
 func (p *Prober) ProbeTargets(ctx context.Context, targets []config.Target) []Result {
@@ -59,7 +71,7 @@ func (p *Prober) ProbeTargets(ctx context.Context, targets []config.Target) []Re
 
 func (p *Prober) ProbeTarget(ctx context.Context, t config.Target) Result {
 	start := time.Now()
-	r := Result{Name: t.Name, URL: t.URL, Critical: t.Critical}
+	r := Result{Name: t.Name, URL: t.URL}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
 	if err != nil {
@@ -81,35 +93,12 @@ func (p *Prober) ProbeTarget(ctx context.Context, t config.Target) Result {
 	return r
 }
 
-func AllCriticalOK(targets []config.Target, results []Result) bool {
-	criticalNames := map[string]bool{}
-	for _, t := range targets {
-		if t.Enabled && t.Critical {
-			criticalNames[t.Name] = true
-		}
-	}
-	if len(criticalNames) == 0 {
-		for _, r := range results {
-			if !r.OK {
-				return false
-			}
-		}
-		return len(results) > 0
+func AllOK(results []Result) bool {
+	if len(results) == 0 {
+		return false
 	}
 	for _, r := range results {
-		if criticalNames[r.Name] && !r.OK {
-			return false
-		}
-	}
-	// Ensure every critical target was actually tested
-	seen := map[string]bool{}
-	for _, r := range results {
-		if r.OK {
-			seen[r.Name] = true
-		}
-	}
-	for name := range criticalNames {
-		if !seen[name] {
+		if !r.OK {
 			return false
 		}
 	}
