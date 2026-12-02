@@ -89,7 +89,7 @@ func TestMigrateV1RemovesUnsupportedServices(t *testing.T) {
 		WinwsExtraArgs: []string{"--hostlist=lists/old.txt", "--dpi-desync=fake"},
 	}
 	c.Normalize()
-	if c.SchemaVersion != 2 {
+	if c.SchemaVersion != 3 {
 		t.Fatalf("schema version = %d", c.SchemaVersion)
 	}
 	for _, target := range c.Targets {
@@ -110,5 +110,46 @@ func TestMigrateV1RemovesUnsupportedServices(t *testing.T) {
 	}
 	if len(c.WinwsExtraArgs) != 1 || c.WinwsExtraArgs[0] != "--dpi-desync=fake" {
 		t.Fatalf("unexpected extra args: %v", c.WinwsExtraArgs)
+	}
+}
+
+func TestMigrateV2RefreshesDefaultDomains(t *testing.T) {
+	c := &Config{
+		SchemaVersion: 2,
+		Targets: []Target{
+			{ID: "cloudflare", Name: "Cloudflare", URL: "https://1.1.1.1/cdn-cgi/trace", Domains: []string{"1.1.1.1"}, Enabled: true, Mode: "dpi"},
+			{ID: "custom", Name: "Custom", URL: "https://example.com/", Domains: []string{"example.com"}, Enabled: true, Mode: "dpi"},
+		},
+	}
+	c.Normalize()
+	if c.SchemaVersion != 3 {
+		t.Fatalf("schema version = %d", c.SchemaVersion)
+	}
+	var cf, custom *Target
+	for i := range c.Targets {
+		switch c.Targets[i].ID {
+		case "cloudflare":
+			cf = &c.Targets[i]
+		case "custom":
+			custom = &c.Targets[i]
+		}
+	}
+	if cf == nil {
+		t.Fatal("cloudflare target missing")
+	}
+	hasCloudflare := false
+	for _, d := range cf.Domains {
+		if d == "cloudflare.com" {
+			hasCloudflare = true
+		}
+		if d == "1.1.1.1" {
+			t.Fatal("IP-only cloudflare domain should be replaced")
+		}
+	}
+	if !hasCloudflare {
+		t.Fatalf("cloudflare domains not refreshed: %v", cf.Domains)
+	}
+	if custom == nil || len(custom.Domains) != 1 || custom.Domains[0] != "example.com" {
+		t.Fatalf("custom target must be preserved: %+v", custom)
 	}
 }

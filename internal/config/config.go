@@ -62,7 +62,7 @@ type TunnelConfig struct {
 
 func Default() *Config {
 	return &Config{
-		SchemaVersion:    2,
+		SchemaVersion:    3,
 		ListenAddr:       "127.0.0.1:16789",
 		BinDir:           "bin",
 		DataDir:          "data",
@@ -133,7 +133,10 @@ func (c *Config) Normalize() {
 	if c.SchemaVersion < 2 {
 		c.migrateV1()
 	}
-	c.SchemaVersion = 2
+	if c.SchemaVersion < 3 {
+		c.migrateV2()
+	}
+	c.SchemaVersion = 3
 	if c.ListenAddr == "" {
 		c.ListenAddr = "127.0.0.1:16789"
 	}
@@ -249,6 +252,36 @@ func (c *Config) migrateV1() {
 	c.WinwsExtraArgs = extra
 }
 
+// migrateV2 refreshes built-in service profiles that were derived from the old
+// schema: those had incomplete domain lists (for example Cloudflare = 1.1.1.1
+// and YouTube without googlevideo.com). User settings and custom services are
+// preserved.
+func (c *Config) migrateV2() {
+	if !c.DNSOverHTTPS {
+		c.DNSOverHTTPS = true
+	}
+	defaults := map[string]Target{}
+	for _, t := range DefaultTargets() {
+		defaults[t.ID] = t
+	}
+	for i := range c.Targets {
+		t := &c.Targets[i]
+		d, ok := defaults[t.ID]
+		if !ok {
+			continue
+		}
+		t.Name = d.Name
+		t.URL = d.URL
+		t.Domains = append([]string(nil), d.Domains...)
+		if t.Mode == "" {
+			t.Mode = d.Mode
+		}
+		if !t.Enabled {
+			t.Enabled = true
+		}
+	}
+}
+
 // Resolve makes relative paths absolute against baseDir (usually the directory
 // containing config.json). This keeps the installed app working regardless of
 // the current working directory.
@@ -361,7 +394,7 @@ func Load(path string) (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
 	}
-	needsMigrate := c.SchemaVersion < 2
+	needsMigrate := c.SchemaVersion < 3
 	c.Normalize()
 	if needsMigrate {
 		_ = c.Save(path)
