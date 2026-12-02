@@ -326,7 +326,7 @@ func (e *Engine) autoSelectTarget(ctx context.Context, id string) {
 		return
 	}
 
-	for _, s := range e.testableCatalog() {
+	for _, s := range e.testableCatalog(st.cfg.ID) {
 		if ctx.Err() != nil {
 			return
 		}
@@ -420,9 +420,15 @@ func (e *Engine) activateTarget(st *targetState, s strategy.Strategy) error {
 	binDir := filepath.Dir(e.cfg.WinwsPath)
 	args := make([]string, 0, len(s.Args)+3)
 	for _, a := range s.Args {
+		if a == "{HOSTLIST}" {
+			args = append(args, "--hostlist="+hostlist)
+			continue
+		}
 		args = append(args, strings.ReplaceAll(a, "{BIN}", binDir))
 	}
-	args = append(args, "--hostlist="+hostlist)
+	if !containsPlaceholder(s.Args, "{HOSTLIST}") {
+		args = append(args, "--hostlist="+hostlist)
+	}
 	args = append(args, e.cfg.WinwsExtraArgs...)
 	if err := st.manager.Start(args); err != nil {
 		e.setTargetError(st, err)
@@ -438,6 +444,15 @@ func (e *Engine) activateTarget(st *targetState, s strategy.Strategy) error {
 	st.status.FailingStreak = 0
 	e.mu.Unlock()
 	return nil
+}
+
+func containsPlaceholder(args []string, placeholder string) bool {
+	for _, a := range args {
+		if a == placeholder {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) writeHostlist(t config.Target) (string, error) {
@@ -613,7 +628,7 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 		if st.cfg.Mode == "tunnel" {
 			total++
 		} else {
-			total += len(e.testableCatalog())
+			total += len(e.testableCatalog(st.cfg.ID))
 		}
 	}
 	e.progress.Total = total
@@ -674,7 +689,7 @@ func (e *Engine) RunTestAll(ctx context.Context) []TestResult {
 			} else {
 				var bestStrategy *strategy.Strategy
 				var bestTest TestResult
-				for _, s := range e.testableCatalog() {
+				for _, s := range e.testableCatalog(target.ID) {
 					if ctx.Err() != nil {
 						break
 					}
@@ -725,7 +740,7 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 	}
 	e.testing = true
 	e.testCancel = cancel
-	total := len(e.testableCatalog())
+	total := len(e.testableCatalog(id))
 	if st.cfg.Mode == "tunnel" {
 		total = 1
 	}
@@ -760,7 +775,7 @@ func (e *Engine) RunTestTarget(ctx context.Context, id string) []TestResult {
 	} else {
 		var bestStrategy *strategy.Strategy
 		var bestTest TestResult
-		for i, s := range e.testableCatalog() {
+		for i, s := range e.testableCatalog(st.cfg.ID) {
 			if ctx.Err() != nil {
 				break
 			}
@@ -981,21 +996,12 @@ func (e *Engine) shouldTunnel(host string) bool {
 	return false
 }
 
-func (e *Engine) testableCatalog() []strategy.Strategy {
-	out := make([]strategy.Strategy, 0, len(e.catalog))
-	for _, s := range e.catalog {
-		udp := false
-		for _, tag := range s.Tags {
-			if tag == "udp" || tag == "quic" {
-				udp = true
-				break
-			}
-		}
-		if !udp {
-			out = append(out, s)
-		}
-	}
-	return out
+func (e *Engine) testableCatalog(targetID string) []strategy.Strategy {
+	return strategy.Filter(e.catalog, targetID)
+}
+
+func (e *Engine) CatalogFor(targetID string) []strategy.Strategy {
+	return e.testableCatalog(targetID)
 }
 
 func (e *Engine) findStrategy(id string) (strategy.Strategy, bool) {

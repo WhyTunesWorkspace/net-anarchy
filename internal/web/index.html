@@ -393,7 +393,7 @@ function renderTargets(targets) {
       <td><b>${esc(t.name)}</b><div class="muted">${esc(t.url)}</div></td>
       <td class="domain-list">${(t.domains || []).map(esc).join("<br>") || "—"}</td>
       <td><span class="pill">${esc(t.mode || "dpi")}</span></td>
-      <td>${esc(t.strategy_name || t.strategy_id || "—")}</td>
+      <td>${strategyPicker(t)}</td>
       <td>${targetStatePill(t)}<div class="muted">${esc(t.last_error || "")}</div></td>
       <td class="actions">
         <button class="small" onclick="startTarget('${esc(t.id)}')">Запустить</button>
@@ -403,6 +403,15 @@ function renderTargets(targets) {
       </td>
     </tr>`).join("");
   $("serviceTargets").innerHTML = services || '<tr><td colspan="6" class="empty">Нет сервисов</td></tr>';
+}
+
+function strategyPicker(t) {
+  if (t.mode === "tunnel") return '<span class="pill">туннель</span>';
+  const list = (catalog || []).filter(s => !s.for || s.for.length === 0 || s.for.includes(t.id));
+  const options = list.map(s => `<option value="${esc(s.id)}" ${t.strategy_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  return `<select onchange="startTarget('${esc(t.id)}', this.value)" style="min-width:180px">
+    <option value="">— выбрать —</option>${options}
+  </select>`;
 }
 
 function targetStatePill(t) {
@@ -489,6 +498,7 @@ function renderLogTargets(targets) {
 async function loadCatalog() {
   const data = await api("/api/catalog");
   catalog = data.strategies || [];
+  if (status) renderTargets(status.targets || []);
 }
 
 async function loadStatus() {
@@ -516,7 +526,7 @@ async function refreshAll() {
 async function startTarget(id, strategyId) {
   try {
     await api("/api/start", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({target_id:id, strategy_id:strategyId || ""})});
-    toast("Запущено: " + id);
+    toast("Запущено: " + id + (strategyId ? " (" + strategyId + ")" : ""));
     await loadStatus();
   } catch (e) { toast(e.message, true); }
 }
@@ -606,7 +616,7 @@ function copyPAC() {
 }
 
 loadCatalog().catch(e => toast(e.message, true));
-refreshAll();
+refreshAll().then(() => loadCatalog()).catch(() => {});
 setInterval(loadStatus, 2000);
 setInterval(loadLogs, 3000);
 </script>

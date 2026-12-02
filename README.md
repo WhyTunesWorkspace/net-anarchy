@@ -58,7 +58,7 @@ cd net-anarchy
 Установщик:
 
 ```powershell
-.\scripts\build-installer.ps1 -Version v0.2.1
+.\scripts\build-installer.ps1 -Version v0.2.4
 ```
 
 Нужен [Inno Setup 6](https://jrsoftware.org/isdl.php).
@@ -86,10 +86,12 @@ cd net-anarchy
 Для каждого DPI-профиля:
 
 1. Из списка доменов генерируется отдельный hostlist: `data/hostlists/<id>.txt`.
-2. Запускается отдельный `winws.exe` с аргументами стратегии, `--hostlist=<файл>` и `winws_extra_args`.
-3. Проверяется URL профиля.
-4. При автоподборе стратегии перебираются по очереди, а выбранная сохраняется в `data/strategies.json`.
+2. Запускается отдельный `winws.exe` с многосекционными аргументами стратегии, где `{HOSTLIST}` заменяется на файл профиля, а `{BIN}` — на папку с `winws.exe` и fake-файлами.
+3. Проверяется URL профиля (при включённом `dns_over_https` — через DoH).
+4. При автоподборе стратегии перебираются параллельно по сервисам, а выбранная сохраняется в `data/strategies.json`.
 5. Разные профили работают одновременно, каждый со своим процессом и hostlist.
+
+В каталоге есть общие стратегии (`general`, `general_alt`, `general_simple`, `general_fake`, `general_split`) и специализированные: `discord_voice` только для Discord и `youtube_quic` только для YouTube. В карточке сервиса можно вручную выбрать конкретную стратегию из списка.
 
 По умолчанию:
 
@@ -200,8 +202,8 @@ go build ./...
 go vet ./...
 go test ./...
 
-.\scripts\package-release.ps1 -Version v0.2.1
-.\scripts\build-installer.ps1 -Version v0.2.1
+.\scripts\package-release.ps1 -Version v0.2.4
+.\scripts\build-installer.ps1 -Version v0.2.4
 ```
 
 Релизный workflow по тегу `v*` скачивает актуальный zapret-бандл Flowseal, собирает portable-zip и установщик, публикует оба файла.
